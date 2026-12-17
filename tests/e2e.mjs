@@ -1,15 +1,16 @@
 // End-to-end smoke test for SATRIA AMUK. Requires art/audio/css workers to be done.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { launch } from './browser.mjs';
 
-const OUT = new URL('./out/', import.meta.url).pathname;
+const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 const PORT = 5181;
 const BASE = `http://localhost:${PORT}/`;
 
 function startServer() {
-  const proc = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, E2E: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, E2E: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('vite timeout')), 20000);
     proc.stdout.on('data', (d) => { if (String(d).includes('ready in') || String(d).includes('Local:')) { clearTimeout(t); resolve(proc); } });

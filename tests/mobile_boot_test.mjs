@@ -1,12 +1,13 @@
 // Quick mobile boot smoke check: verifies touch heuristics, quality, touch controls & settings modules load.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { launch } from './browser.mjs';
 
-mkdirSync(new URL('./out/', import.meta.url).pathname, { recursive: true });
+mkdirSync(fileURLToPath(new URL('./out/', import.meta.url)), { recursive: true });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const PORT = 5189;
-const proc = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, E2E: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const proc = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, E2E: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 await new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error('vite timeout')), 25000);
   const on = (d) => { if (String(d).includes('Local:') || String(d).includes('ready in')) { clearTimeout(t); resolve(); } };

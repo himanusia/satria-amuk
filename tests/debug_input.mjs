@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { launch } from './browser.mjs';
 const PORT=5185;
-const proc=spawn('npx',['vite','--port',String(PORT),'--strictPort','--bypass-lock'],{cwd:new URL('..',import.meta.url).pathname,env:{...process.env,E2E:'1'},stdio:['ignore','pipe','pipe']});
+const proc=spawn('npx',['vite','--port',String(PORT),'--strictPort','--bypass-lock'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,E2E:'1'},stdio:['ignore','pipe','pipe']});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 proc.stdout.on('data',d=>{const x=String(d); if(x.includes('Local:')) console.log('vite:', x.trim().split('\n')[0]);});
 proc.stderr.on('data',d=>console.log('viteerr', String(d).slice(0,300)));

@@ -1,9 +1,10 @@
 // Mobile + touch + settings E2E for SATRIA AMUK 3D (lead QA harness).
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { launch } from './browser.mjs';
 
-const OUT = new URL('./out/', import.meta.url).pathname;
+const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 const PORT = 5188;
 const BASE = `http://localhost:${PORT}/`;
@@ -11,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function startServer() {
   const proc = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--bypass-lock'], {
-    cwd: new URL('..', import.meta.url).pathname,
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
     env: { ...process.env, E2E: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

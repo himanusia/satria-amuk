@@ -2,10 +2,11 @@
 // Run: node tests/mobile2_css_preview.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { launch } from './browser.mjs';
 
-const ROOT = new URL('..', import.meta.url).pathname;
-const OUT = new URL('./out/', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 const PORT = 5227;
 const BASE = `http://localhost:${PORT}/`;
