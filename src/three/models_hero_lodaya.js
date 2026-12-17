@@ -20,6 +20,8 @@ const COL = {
 };
 
 const sm = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+const STEEL_BASE = new THREE.Color(0xb9ccd9);
+const STEEL_HOT = new THREE.Color(0xffc35c);
 
 /* ================================================================== */
 /*  POSE LIBRARY (static objects, allocated once at module load)      */
@@ -34,10 +36,10 @@ const KEYS = [
 // R = anatomical right (hero's -X), L = anatomical left (+X).
 const READY = {
   rootY: -1.8, rootZ: 0,
-  torsoX: 0.05, torsoY: 0.16, torsoZ: 0,
-  headX: -0.05, headY: -0.10, headZ: 0.02,
-  aRx: -0.50, aRy: 0, aRz: -0.44, eRx: -0.95, eRy: 0, eRz: 0.20, hRx: 0.32, hRy: 0, hRz: 0.05,
-  aLx: -0.40, aLy: 0, aLz: 0.54, eLx: -1.00, eLy: 0, eLz: -0.16, hLx: 0.28, hLy: 0, hLz: -0.05,
+  torsoX: 0.03, torsoY: 0.18, torsoZ: 0,
+  headX: -0.05, headY: -0.11, headZ: 0.02,
+  aRx: -0.62, aRy: 0, aRz: -0.38, eRx: -1.08, eRy: 0, eRz: 0.24, hRx: 0.42, hRy: 0, hRz: 0.05,
+  aLx: -0.48, aLy: 0, aLz: 0.46, eLx: -1.12, eLy: 0, eLz: -0.20, hLx: 0.34, hLy: 0, hLz: -0.05,
   lRx: 0.16, lRz: -0.26, kRx: 0.36, fRx: 0.22,
   lLx: -0.28, lLz: 0.24, kLx: 0.45, fLx: 0,
 };
@@ -53,10 +55,10 @@ const WIND0 = mkPose({
   lLx: -0.24, lLz: 0.18, kLx: 0.52, fLx: 0,
 });
 const STRIKE0 = mkPose({
-  rootY: -4.0, rootZ: 4.4, torsoX: 0.42, torsoY: 0.30, torsoZ: -0.12,
-  headX: -0.22, headY: -0.24, headZ: 0.05,
-  aRx: -1.25, aRy: 0.15, aRz: -0.35, eRx: -0.15, eRy: 0, eRz: 0.05, hRx: 0.85, hRy: 0, hRz: -0.10,
-  aLx: 0.25, aLy: 0, aLz: 0.28, eLx: -1.75, eLy: 0, eLz: -0.10, hLx: 0.35, hLy: 0, hLz: 0,
+  rootY: -4.0, rootZ: 4.4, torsoX: 0.38, torsoY: 0.45, torsoZ: -0.08,
+  headX: -0.22, headY: -0.34, headZ: 0.04,
+  aRx: -1.80, aRy: 0.05, aRz: 0.20, eRx: -0.20, eRy: 0, eRz: 0.05, hRx: 0.62, hRy: 0, hRz: -0.15,
+  aLx: -0.35, aLy: 0, aLz: 0.95, eLx: -1.15, eLy: 0, eLz: -0.10, hLx: 0.30, hLy: 0, hLz: 0,
   lRx: 0.44, lRz: -0.18, kRx: 0.24, fRx: 0.42,
   lLx: -0.62, lLz: 0.12, kLx: 0.75, fLx: 0,
 });
@@ -107,12 +109,13 @@ const WIND3 = mkPose({
   lLx: -0.12, lLz: 0.30, kLx: 0.60, fLx: 0.10,
 });
 const STRIKE3 = mkPose({
-  rootY: -1.0, rootZ: 2.6, torsoX: 0.14, torsoY: 0.24, torsoZ: 0.0,
-  headX: -0.10, headY: -0.18, headZ: 0.0,
-  aRx: -0.50, aRy: 0, aRz: -1.42, eRx: -0.32, eRy: 0, eRz: 0.05, hRx: 0.18, hRy: 0, hRz: -0.08,
-  aLx: -0.50, aLy: 0, aLz: 1.42, eLx: -0.32, eLy: 0, eLz: 0.05, hLx: 0.18, hLy: 0, hLz: 0.08,
-  lRx: 0.20, lRz: -0.24, kRx: 0.50, fRx: 0.25,
-  lLx: -0.22, lLz: 0.24, kLx: 0.52, fLx: 0.25,
+  rootY: -2.6, rootZ: 2.0, torsoX: 0.20, torsoY: 0.10, torsoZ: -0.20,
+  headX: -0.12, headY: -0.12, headZ: 0.10,
+  // high right claw slash + low sweeping left claw slash while the whole body whirls mid-air
+  aRx: -0.90, aRy: 0, aRz: -1.55, eRx: -0.25, eRy: 0, eRz: 0.05, hRx: 0.20, hRy: 0, hRz: -0.15,
+  aLx: -0.40, aLy: 0, aLz: 1.30, eLx: -0.15, eLy: 0, eLz: -0.05, hLx: 0.35, hLy: 0, hLz: 0.15,
+  lRx: -0.45, lRz: -0.35, kRx: 0.35, fRx: 0.25,
+  lLx: 0.15, lLz: 0.15, kLx: 0.95, fLx: 0.30,
 });
 
 // --- Heavy: low charging tiger-claw pounce wind-up ---
@@ -746,21 +749,24 @@ function createRibbon(texture, length, baseWidth, profile, anchor, spreadX, phas
     roll: opts.roll || 0.42,
     phaseOffset: opts.phaseOffset || 0,
   };
-  updateRibbonGeometry(ribbon);
+  updateRibbonGeometry(ribbon, 0);
   return ribbon;
 }
 
-function updateRibbonGeometry(rb) {
+// Rebuilds the dynamic cloth strip (done once per frame per ribbon; ~9 samples, no allocations).
+function updateRibbonGeometry(rb, extraAng) {
   const { n, rows, len, baseW, profile, anchor, spreadX, ang, amp, phase, phaseOffset, angleOffset, roll } = rb;
   const pos = rb.pos, nor = rb.nor;
+  const spr = rb.spread !== undefined ? rb.spread : 1;
   for (let i = 0; i < rows; i++) {
     const t = i / n;
-    const a = ang + angleOffset + rb.bend * t;
+    const a = ang + angleOffset + extraAng + rb.bend * t;
     const sa = Math.sin(a), ca = Math.cos(a);
     const wave = amp * t;
-    const x = anchor[0] + spreadX * t + Math.sin(phase * 0.82 - t * 2.6 + phaseOffset) * wave;
-    const y = anchor[1] - sa * len * t + Math.sin(phase * 1.18 - t * 3.3 + phaseOffset * 1.4) * wave * 0.42 - Math.cos(a) * 0.0;
-    const z = anchor[2] - ca * len * t;
+    const x = anchor[0] + spreadX * spr * t + Math.sin(phase * 0.82 - t * 2.6 + phaseOffset) * wave
+      + Math.sin(phase * 0.45 - t * 4.7 + phaseOffset * 0.6) * wave * 0.34;
+    const y = anchor[1] - sa * len * t + Math.sin(phase * 1.18 - t * 3.3 + phaseOffset * 1.4) * wave * 0.42;
+    const z = anchor[2] - ca * len * t + Math.cos(phase * 0.60 - t * 3.1 + phaseOffset) * wave * 0.22;
     const half = baseW * profile[i] * 0.5;
     const tw = Math.sin(phase * 0.62 - t * 2.25 + phaseOffset * 0.7) * roll * t;
     const ct = Math.cos(tw), st = Math.sin(tw);
@@ -997,9 +1003,20 @@ export function createLodaya3D() {
     [0.01, -16.0], [3.5, -15.8], [4.1, -14.2], [4.95, -10.5], [5.1, -7.2],
     [4.8, -3.0], [4.9, 0.4], [3.2, 1.1], [0.01, 1.1],
   ];
-  const upperArmGeo = latheGeo(upperArmProfile, 12, 0.95);
-  const upperArmCenter = centered(upperArmGeo);
-  sharedGeos.push(upperArmGeo);
+  // deltoid + upper arm merged into one skin mesh (cleaner silhouette, fewer meshes)
+  const armSkinGeo = (() => {
+    const up = latheGeo(upperArmProfile, 12, 0.95);
+    const upC = centered(up);
+    up.translate(upC.x, -7.55, upC.z);
+    const sh = new THREE.SphereGeometry(6.05, 16, 12);
+    sh.scale(1.08, 0.97, 1.0);
+    sh.translate(0, 0.15, 0.0);
+    const merged = mergeGeometries([sh, up], false);
+    up.dispose(); sh.dispose();
+    return merged;
+  })();
+  const armSkinCenter = centered(armSkinGeo);
+  sharedGeos.push(armSkinGeo);
 
   const forearmProfile = [
     [0.01, -14.9], [3.0, -14.7], [3.7, -12.8], [4.35, -8.0], [4.6, -4.2],
@@ -1009,13 +1026,23 @@ export function createLodaya3D() {
   const forearmCenter = centered(forearmGeo);
   sharedGeos.push(forearmGeo);
 
-  const shoulderGeo = new THREE.SphereGeometry(6.05, 16, 12);
-  sharedGeos.push(shoulderGeo);
-
   const gauntletGeo = new THREE.CylinderGeometry(4.85, 5.3, 8.7, 8, 1, false);
   gauntletGeo.rotateY(Math.PI / 8);
   gauntletGeo.scale(1.0, 1.0, 0.98);
   sharedGeos.push(gauntletGeo);
+
+  // gold wrist cuff + raised gold plate merged into one gold-highlight geometry
+  const gauntletTrimGeo = (() => {
+    const cuff = new THREE.TorusGeometry(4.95, 0.95, 6, 18);
+    cuff.rotateX(Math.PI / 2);
+    cuff.translate(0, -0.45, 0.2);
+    const plate = new THREE.BoxGeometry(8.9, 1.5, 1.5);
+    plate.translate(0, 0.9, 0.2);
+    const merged = mergeGeometries([cuff, plate], false);
+    cuff.dispose(); plate.dispose();
+    return merged;
+  })();
+  sharedGeos.push(gauntletTrimGeo);
 
   const knuckleGeo = new THREE.BoxGeometry(9.4, 2.8, 3.1);
   const gemGeo = new THREE.OctahedronGeometry(1, 0);
@@ -1031,18 +1058,11 @@ export function createLodaya3D() {
     arm.position.set(side * 17.8, 26.2, 0.3);
     torso.add(arm);
 
-    const shoulder = new THREE.Mesh(shoulderGeo, M.skin);
-    shoulder.position.set(side * 0.45, 0.15, 0);
-    shoulder.scale.set(1.08, 0.97, 1.0);
-    shoulder.userData.sharedGeometry = true;
-    addOutline(shoulder, 1.05);
-    arm.add(shoulder);
-
-    const upper = new THREE.Mesh(upperArmGeo, M.skin);
-    upper.position.set(upperArmCenter.x, -7.55, upperArmCenter.z);
-    upper.userData.sharedGeometry = true;
-    addOutline(upper, 1.06);
-    arm.add(upper);
+    const armSkin = new THREE.Mesh(armSkinGeo, M.skin);
+    armSkin.position.set(armSkinCenter.x, armSkinCenter.y, armSkinCenter.z);
+    armSkin.userData.sharedGeometry = true;
+    addOutline(armSkin, 1.056);
+    arm.add(armSkin);
 
     const elbow = new THREE.Group();
     elbow.name = side < 0 ? 'j:elbowR' : 'j:elbowL';
@@ -1067,15 +1087,9 @@ export function createLodaya3D() {
     addOutline(gauntlet, 1.062);
     hand.add(gauntlet);
 
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(4.95, 0.95, 6, 18), M.goldHi);
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.set(0, -0.45, 0.2);
-    hand.add(cuff);
-
-    // gold band across the gauntlet face (tiger-forged plate)
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(8.9, 1.5, 1.5), M.goldHi);
-    plate.position.set(0, 0.9, 0.2);
-    hand.add(plate);
+    const trim = new THREE.Mesh(gauntletTrimGeo, M.goldHi);
+    trim.userData.sharedGeometry = true;
+    hand.add(trim);
 
     // steel knuckle guard
     const knuckle = new THREE.Mesh(knuckleGeo, M.steel);
@@ -1224,22 +1238,22 @@ export function createLodaya3D() {
   sharedGeos.push(streakGeo);
   face.add(new THREE.Mesh(streakGeo, M.hairRed));
 
-  // cheeks: white tiger stripes in warm brown (merged into two meshes)
-  const makeCheek = (side) => {
+  // cheek tiger stripes in warm brown (all four marks merged into one mesh)
+  {
     const parts = [];
-    const a = new THREE.BoxGeometry(2.7, 0.58, 0.5);
-    a.rotateZ(side * 0.22); a.rotateY(side * 0.62); a.translate(side * 7.5, -1.55, 8.55);
-    parts.push(a);
-    const b = new THREE.BoxGeometry(2.2, 0.52, 0.5);
-    b.rotateZ(side * 0.28); b.rotateY(side * 0.68); b.translate(side * 8.0, -3.3, 7.9);
-    parts.push(b);
+    for (const side of [-1, 1]) {
+      const a = new THREE.BoxGeometry(2.6, 0.56, 0.5);
+      a.rotateZ(side * 0.22); a.rotateY(side * 0.62); a.translate(side * 7.5, -1.55, 8.55);
+      parts.push(a);
+      const b = new THREE.BoxGeometry(2.1, 0.5, 0.5);
+      b.rotateZ(side * 0.28); b.rotateY(side * 0.68); b.translate(side * 8.0, -3.3, 7.9);
+      parts.push(b);
+    }
     const g = mergeGeometries(parts, false);
     parts.forEach((p) => p.dispose());
     sharedGeos.push(g);
-    const m = new THREE.Mesh(g, M.skinLo);
-    face.add(m);
-  };
-  makeCheek(-1); makeCheek(1);
+    face.add(new THREE.Mesh(g, M.skinLo));
+  }
 
   // eyes (crisp painted decal planes hugging the face)
   const eyeGeo = new THREE.PlaneGeometry(5.9, 4.5);
@@ -1305,15 +1319,19 @@ export function createLodaya3D() {
   })();
   sharedGeos.push(teethGeo);
   mouth.add(new THREE.Mesh(teethGeo, M.teeth));
-  // tooth gaps
-  const gapGeo = new THREE.BoxGeometry(0.2, 2.05, 0.16);
-  sharedGeos.push(gapGeo);
-  const gapA = new THREE.Mesh(gapGeo, M.ink);
-  gapA.position.set(-1.24, -0.78, 0.72); gapA.rotation.z = 0.12;
-  mouth.add(gapA);
-  const gapB = new THREE.Mesh(gapGeo, M.ink);
-  gapB.position.set(1.24, -0.78, 0.72); gapB.rotation.z = -0.12;
-  mouth.add(gapB);
+  // tooth gaps (both merged into one mesh)
+  {
+    const parts = [];
+    for (const side of [-1, 1]) {
+      const g = new THREE.BoxGeometry(0.2, 2.05, 0.16);
+      g.rotateZ(-side * 0.12); g.translate(side * 1.24, -0.78, 0.72);
+      parts.push(g);
+    }
+    const gaps = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    sharedGeos.push(gaps);
+    mouth.add(new THREE.Mesh(gaps, M.ink));
+  }
 
   // iket sunda headband (textured, wraps head, seam at back)
   const bandGeo = new THREE.CylinderGeometry(13.05, 13.4, 4.5, 24, 1, true, Math.PI, TAU);
@@ -1521,10 +1539,12 @@ export function createLodaya3D() {
   /* ================================================================ */
   /*  UPDATE                                                           */
   /* ================================================================ */
+  const EMPTY_ANIM = {};
   function update(anim, dt, time) {
-    const a = anim || {};
+    const a = anim || EMPTY_ANIM;
     const state = typeof a.state === 'string' && TRANS[a.state] !== undefined ? a.state : 'idle';
-    const step = a.attackStep === 1 ? 1 : a.attackStep === 2 ? 2 : a.attackStep === 3 ? 3 : 0;
+    const stepN = Number(a.attackStep);
+    const step = stepN === 1 ? 1 : stepN === 2 ? 2 : stepN === 3 ? 3 : 0;
     const atRaw = Number.isFinite(a.attackT) ? a.attackT : 0.45;
     const at = clamp(atRaw, 0, 1);
     let d = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
@@ -1595,27 +1615,28 @@ export function createLodaya3D() {
 
     // ----- claws emissive + gold aura -----
     let em = 0.0, aClaw = 0, aBody = 0, aBurst = 0, shOp = 0.34, shSc = 1;
-    if (state === 'run') { em = 0.03; }
+    if (state === 'run') { em = 0.02; }
     else if (state === 'attack') {
-      if (at < 0.30) { em = 0.10; aClaw = 0.03; }
+      if (at < 0.30) { em = 0.08; aClaw = 0.03; }
       else if (at < 0.62) {
         const p = (at - 0.30) / 0.32, pulse = Math.sin(Math.PI * p);
-        em = 0.12 + 0.24 * pulse; aClaw = 0.05 + 0.09 * pulse;
-      } else { const q = 1 - sm((at - 0.62) / 0.38); em = 0.04 + 0.10 * q; aClaw = 0.04 * q; }
-    } else if (state === 'heavy') { em = 0.34 + 0.05 * Math.sin(tm * 16); aClaw = 0.075 + 0.022 * Math.sin(tm * 16); }
-    else if (state === 'dash') { em = 0.28; aClaw = 0.055; }
+        em = 0.10 + 0.20 * pulse; aClaw = 0.04 + 0.07 * pulse;
+      } else { const q = 1 - sm((at - 0.62) / 0.38); em = 0.03 + 0.08 * q; aClaw = 0.035 * q; }
+    } else if (state === 'heavy') { em = 0.30 + 0.04 * Math.sin(tm * 16); aClaw = 0.065 + 0.020 * Math.sin(tm * 16); }
+    else if (state === 'dash') { em = 0.24; aClaw = 0.05; }
     else if (state === 'ult') {
       const pu = 0.5 + 0.5 * Math.sin(tm * 7.0);
-      em = 0.82 + 0.14 * pu; aClaw = 0.28 + 0.07 * pu;
+      em = 0.60 + 0.10 * pu; aClaw = 0.25 + 0.06 * pu;
       aBody = 0.46 + 0.08 * Math.sin(tm * 4.2);
       aBurst = 0.50 + 0.08 * Math.sin(tm * 4.2 + 0.8);
       shOp = 0.18; shSc = 0.84;
     } else if (state === 'hit') { em = 0.02; shOp = 0.30; }
     else if (state === 'down') { em = 0; shOp = 0.28; shSc = 0.92; }
-    else if (state === 'victory') { em = 0.20 + 0.05 * Math.sin(tm * 4); aClaw = 0.04; }
+    else if (state === 'victory') { em = 0.16 + 0.04 * Math.sin(tm * 4); aClaw = 0.035; }
 
     emissiveCur = damp(emissiveCur, em, 11, d);
     M.steel.emissiveIntensity = emissiveCur;
+    M.steel.color.copy(STEEL_BASE).lerp(STEEL_HOT, clamp(emissiveCur / 0.62, 0, 1) * 0.92);
     auraClaw = damp(auraClaw, aClaw, 12, d);
     auraBody = damp(auraBody, aBody, 8, d);
     auraBurst = damp(auraBurst, aBurst, 8, d);
@@ -1678,37 +1699,8 @@ export function createLodaya3D() {
       rb.spread = clothSpread;
       rb.amp = clothAmp * (i === 1 ? 0.9 : 1.0) * (0.42 + 0.58 * clothSpread);
       rb.phase += clothSpd * d * (i === 1 ? 1.06 : i === 2 ? 0.92 : 1.0);
-      updateRibbonGeometry2(rb, RIB_AO[i]);
+      updateRibbonGeometry(rb, RIB_AO[i]);
     }
-  }
-
-  // updateRibbonGeometry variant that accepts an extra base-angle offset
-  function updateRibbonGeometry2(rb, extraAng) {
-    const { n, rows, len, baseW, profile, anchor, spreadX, ang, amp, phase, phaseOffset, angleOffset, roll } = rb;
-    const pos = rb.pos, nor = rb.nor;
-    for (let i = 0; i < rows; i++) {
-      const t = i / n;
-      const a = ang + angleOffset + extraAng + rb.bend * t;
-      const sa = Math.sin(a), ca = Math.cos(a);
-      const wave = amp * t;
-      const spr = rb.spread !== undefined ? rb.spread : 1;
-      const x = anchor[0] + spreadX * spr * t + Math.sin(phase * 0.82 - t * 2.6 + phaseOffset) * wave
-        + Math.sin(phase * 0.45 - t * 4.7 + phaseOffset * 0.6) * wave * 0.34;
-      const y = anchor[1] - sa * len * t + Math.sin(phase * 1.18 - t * 3.3 + phaseOffset * 1.4) * wave * 0.42;
-      const z = anchor[2] - ca * len * t + Math.cos(phase * 0.60 - t * 3.1 + phaseOffset) * wave * 0.22;
-      const half = baseW * profile[i] * 0.5;
-      const tw = Math.sin(phase * 0.62 - t * 2.25 + phaseOffset * 0.7) * roll * t;
-      const ct = Math.cos(tw), st = Math.sin(tw);
-      const wx = ct, wy = st * ca, wz = -st * sa;
-      const nx = -st, ny = ct * ca, nz = -ct * sa;
-      const o = i * 6;
-      pos[o] = x - wx * half; pos[o + 1] = y - wy * half; pos[o + 2] = z - wz * half;
-      pos[o + 3] = x + wx * half; pos[o + 4] = y + wy * half; pos[o + 5] = z + wz * half;
-      nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
-      nor[o + 3] = nx; nor[o + 4] = ny; nor[o + 5] = nz;
-    }
-    rb.geo.attributes.position.needsUpdate = true;
-    rb.geo.attributes.normal.needsUpdate = true;
   }
 
   /* ================================================================ */
@@ -1747,7 +1739,7 @@ export function createLodaya3D() {
     rb.ang = 0.82;
     rb.spread = 1.0;
     rb.amp = 2.1 * (i === 1 ? 0.9 : 1.0);
-    updateRibbonGeometry2(rb, RIB_AO[i]);
+    updateRibbonGeometry(rb, RIB_AO[i]);
   }
 
   return { group, height: 116, update, dispose };

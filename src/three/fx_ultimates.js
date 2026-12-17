@@ -306,7 +306,7 @@ function paintTigerHead(ctx, W, H) {
     ctx.moveTo(586, 504); ctx.bezierCurveTo(620, 526, 692, 512, 722, 470);
     ctx.strokeStyle = ink; ctx.lineWidth = 12; ctx.stroke();
     // brow slash
-    stroke([[560, 444], [590, 412], [648, 398], [700, 410]], stripe, 24);
+    stroke([[552, 448], [588, 408], [648, 392], [708, 404]], stripe, 30);
   });
 
   // ---- 7) roaring mouth cavity
@@ -648,119 +648,6 @@ function paintFireRing(ctx, W, H) {
 // KENARI — solar phoenix textures
 // ---------------------------------------------------------------------------
 const PHOENIX_INK = '#3a0b07';
-
-function paintWingLayer(ctx, W, H, cfg, glowOnly = false) {
-  const { root, outer, coverts, seed } = cfg;
-  const rng = mulberry32(seed || 7);
-  ctx.clearRect(0, 0, W, H);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-
-  const drawSet = (list, lw, translucent) => {
-    for (const f of list) {
-      const [angDeg, len, width, bend, cols] = f;
-      const ang = angDeg * Math.PI / 180;
-      const x0 = root[0] + (rng() - 0.5) * 8, y0 = root[1] + (rng() - 0.5) * 8;
-      const grad = (tip) => featherGrad(ctx, x0, y0, tip, cols.map((c, i) => [i / (cols.length - 1), c]));
-      if (glowOnly) {
-        ctx.save();
-        ctx.shadowColor = 'rgba(255,146,28,0.95)'; ctx.shadowBlur = 22;
-        drawFeather(ctx, x0, y0, ang, len, width, bend, (tip) => featherGrad(ctx, x0, y0, tip, [[0, 'rgba(255,236,170,0.8)'], [0.45, 'rgba(255,172,62,0.62)'], [1, 'rgba(255,90,18,0.1)']]));
-        ctx.restore();
-      } else {
-        const fg = grad;
-        // dark under-stroke for extra contrast in bright arenas
-        drawFeather(ctx, x0, y0, ang, len, width, bend, (tip) => fg(tip), PHOENIX_INK, lw + 6, 18);
-        drawFeather(ctx, x0, y0, ang, len, width, bend, (tip) => fg(tip), null, 0, 18);
-        // shaft
-        const res = drawFeather(ctx, x0, y0, ang, len, width, bend, () => 'rgba(0,0,0,0)', null, 0, 8);
-        if (!translucent) {
-          ctx.beginPath();
-          for (let i = 0; i <= 10; i++) {
-            const p = res.spineAt(i / 12 + 0.04);
-            if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
-          }
-          ctx.strokeStyle = 'rgba(255,240,184,0.62)'; ctx.lineWidth = Math.max(3, width * 0.055); ctx.stroke();
-          // hot leading edge
-          const p1 = res.spineAt(0.08), p2 = res.spineAt(0.5);
-          ctx.beginPath();
-          ctx.moveTo(p1[0], p1[1] - 3); ctx.lineTo(lerp(p1[0], p2[0], 0.6), lerp(p1[1], p2[1], 0.6));
-          ctx.strokeStyle = 'rgba(255,255,240,0.32)'; ctx.lineWidth = 5; ctx.stroke();
-        }
-      }
-    }
-  };
-  // back layer (darker under-feathers peeking out)
-  if (!glowOnly) {
-    drawSet(outer.back || [], 11, false);
-    drawSet(coverts.back || [], 10, false);
-  }
-  drawSet(outer.main || outer, 11, false);
-  drawSet(coverts.main || coverts, 9, false);
-}
-
-function makeUpperWingCfg() {
-  return {
-    root: [702, 566],
-    seed: 1107,
-    outer: {
-      back: [
-        [-173, 545, 92, -0.10, ['#c23a12', '#95230c', '#6b1409']],
-        [-150, 650, 104, -0.08, ['#d84a14', '#a52a0d', '#701508']],
-        [-126, 640, 100, -0.06, ['#e65c16', '#b2340d', '#781808']],
-        [-100, 500, 88, -0.04, ['#f0761c', '#b83c0e', '#7a1a08']],
-      ],
-      main: [
-        [-177, 492, 86, -0.08, ['#ffe58a', '#ff9c24', '#c92e10']],
-        [-164, 576, 94, -0.07, ['#fff0b0', '#ffb22e', '#dc4a12']],
-        [-150, 614, 98, -0.07, ['#fff3b6', '#ffab2c', '#d84511']],
-        [-136, 612, 98, -0.06, ['#ffe995', '#ff9c24', '#d13a10']],
-        [-122, 572, 94, -0.05, ['#ffe17e', '#ff901f', '#c9320e']],
-        [-108, 508, 88, -0.04, ['#ffdc74', '#ff841b', '#bd2b0d']],
-        [-95, 430, 82, -0.05, ['#ffd667', '#f77619', '#ab240c']],
-        [-82, 352, 76, -0.06, ['#ffcb58', '#ec6817', '#9a1e0b']],
-      ],
-    },
-    coverts: {
-      main: [
-        [-171, 268, 92, -0.05, ['#fff8d6', '#ffcc52', '#f2781c']],
-        [-155, 302, 96, -0.04, ['#fffbe4', '#ffd766', '#f48b22']],
-        [-139, 296, 94, -0.03, ['#fff8d6', '#ffcf58', '#e8741a']],
-        [-123, 262, 90, -0.03, ['#ffefb6', '#ffc048', '#dc6316']],
-        [-107, 214, 84, -0.02, ['#ffe8a0', '#ffae36', '#c94a12']],
-      ],
-    },
-  };
-}
-
-function makeLowerWingCfg() {
-  return {
-    root: [596, 66],
-    seed: 2203,
-    outer: {
-      back: [
-        [174, 420, 80, 0.05, ['#b93210', '#8e200b', '#641208']],
-        [136, 420, 82, 0.04, ['#d64a14', '#a02a0c', '#6c1608']],
-        [112, 380, 76, 0.03, ['#e35a17', '#a9320d', '#701808']],
-      ],
-      main: [
-        [168, 432, 78, 0.08, ['#ffe38a', '#ff9b24', '#cf3610']],
-        [154, 456, 84, 0.07, ['#fff0b4', '#ffb132', '#df4b12']],
-        [141, 448, 86, 0.06, ['#fff3ba', '#ffa52c', '#d94211']],
-        [128, 420, 82, 0.05, ['#ffe995', '#ff9522', '#d03910']],
-        [115, 378, 78, 0.04, ['#ffdf7c', '#ff841c', '#bd2b0e']],
-        [101, 318, 72, 0.03, ['#ffd667', '#f67619', '#a9230c']],
-      ],
-    },
-    coverts: {
-      main: [
-        [171, 205, 82, 0.03, ['#fffbe0', '#ffd25e', '#f0801d']],
-        [149, 225, 86, 0.04, ['#fff6ce', '#ffc54c', '#e66a19']],
-        [127, 212, 82, 0.03, ['#ffefb4', '#ffb63e', '#d65814']],
-        [108, 170, 74, 0.02, ['#ffe49a', '#ffa230', '#c14611']],
-      ],
-    },
-  };
-}
 
 function cubicAt(a, t) {
   const u = 1 - t;
@@ -1145,326 +1032,7 @@ function paintPhoenixHalo(ctx, W, H) {
 // ---------------------------------------------------------------------------
 // BARUNA — tsunami + lightning textures
 // ---------------------------------------------------------------------------
-function paintWaveTexture(ctx, W, H, pal, seed) {
-  const rng = mulberry32(seed);
-  ctx.clearRect(0, 0, W, H);
-  // vertical water gradient (canvas top = crest bright, bottom = deep)
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, pal.bright); g.addColorStop(0.22, pal.mid); g.addColorStop(0.62, pal.midDeep || pal.mid);
-  g.addColorStop(1, pal.deep);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  // luminous crest glow
-  let rg = ctx.createRadialGradient(W * 0.5, H * 0.06, 20, W * 0.5, H * 0.12, W * 0.7);
-  rg.addColorStop(0, pal.foam); rg.addColorStop(0.35, pal.glow); rg.addColorStop(1, 'rgba(20,90,170,0)');
-  ctx.globalAlpha = 0.62; ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
-  // dark abyss body bands
-  for (let i = 0; i < 8; i++) {
-    const x = (rng() - 0.2) * W * 0.7;
-    ctx.beginPath();
-    ctx.moveTo(x, H * 0.5);
-    ctx.bezierCurveTo(x + 80, H * 0.62, x - 60, H * 0.8, x + 30, H + 20);
-    ctx.lineTo(x + 170, H + 20);
-    ctx.bezierCurveTo(x + 90, H * 0.8, x + 200, H * 0.62, x + 120, H * 0.5);
-    ctx.closePath();
-    ctx.fillStyle = pal.abyss; ctx.globalAlpha = 0.2 + rng() * 0.14; ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  // flowing water streaks
-  for (let i = 0; i < 64; i++) {
-    const x = rng() * W, y = 40 + rng() * (H - 80);
-    const len = 70 + rng() * 240;
-    const sway = (rng() - 0.5) * 150;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x + sway * 0.3, y + len * 0.35, x - sway * 0.4, y + len * 0.7, x + sway * 0.5, y + len);
-    const light = rng() > 0.36;
-    ctx.strokeStyle = light ? `rgba(225,252,255,${0.05 + rng() * 0.17})` : `rgba(4,30,90,${0.12 + rng() * 0.2})`;
-    ctx.lineWidth = 1.5 + rng() * 10; ctx.lineCap = 'round'; ctx.stroke();
-  }
-  // swirling hook ribbons near the crest
-  for (let i = 0; i < 12; i++) {
-    const x = 80 + rng() * (W - 160), y = 70 + rng() * (H * 0.42);
-    const r = 26 + rng() * 70;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0.15 * Math.PI, 0.95 * Math.PI);
-    ctx.strokeStyle = `rgba(240,254,255,${0.12 + rng() * 0.22})`; ctx.lineWidth = 4 + rng() * 8; ctx.lineCap = 'round'; ctx.stroke();
-  }
-  // foamy top band
-  for (let i = 0; i < 110; i++) {
-    const x = rng() * W;
-    const edge = Math.pow(Math.sin(Math.PI * clamp(x / W, 0.02, 0.98)), 0.5);
-    const y = H * 0.03 + rng() * rng() * H * 0.32 * edge + (1 - edge) * H * 0.16;
-    const r = 6 + rng() * 30;
-    const fg = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, 1, x, y, r);
-    fg.addColorStop(0, 'rgba(255,255,255,0.92)'); fg.addColorStop(0.55, 'rgba(225,251,255,0.55)'); fg.addColorStop(1, 'rgba(200,246,255,0)');
-    ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(x, y, r * (1 + rng() * 0.7), r * 0.72, rng() * 0.6, 0, TAU); ctx.fill();
-  }
-  // bubbles
-  for (let i = 0; i < 46; i++) {
-    const x = rng() * W, y = 30 + rng() * H * 0.72, r = 2 + rng() * 7;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
-    ctx.fillStyle = `rgba(235,253,255,${0.22 + rng() * 0.45})`; ctx.fill();
-  }
-  // deep foam spray down the face
-  for (let i = 0; i < 24; i++) {
-    const x = 60 + rng() * (W - 120), y = H * 0.24 + rng() * H * 0.42;
-    const len = 40 + rng() * 120;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + (rng() - 0.5) * 30, y + len * 0.5, x + (rng() - 0.5) * 44, y + len);
-    ctx.strokeStyle = `rgba(232,252,255,${0.1 + rng() * 0.17})`; ctx.lineWidth = 3 + rng() * 9; ctx.lineCap = 'round'; ctx.stroke();
-  }
-  ctx.restore();
-  // fade side edges into alpha zero
-  ctx.globalCompositeOperation = 'destination-in';
-  const mg = ctx.createLinearGradient(0, 0, W, 0);
-  mg.addColorStop(0, 'rgba(0,0,0,0)'); mg.addColorStop(0.11, 'rgba(0,0,0,1)');
-  mg.addColorStop(0.89, 'rgba(0,0,0,1)'); mg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
-  // slightly transmissive bottom edge
-  const bg = ctx.createLinearGradient(0, H * 0.7, 0, H);
-  bg.addColorStop(0, 'rgba(255,255,255,1)'); bg.addColorStop(1, 'rgba(255,255,255,0.72)');
-  ctx.fillStyle = bg; ctx.fillRect(0, H * 0.7, W, H * 0.3);
-  ctx.globalCompositeOperation = 'source-over';
-}
-
-function paintWaveGlow(ctx, W, H, seed) {
-  const rng = mulberry32(seed);
-  ctx.clearRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.lineCap = 'round';
-  // crest highlight line following envelope
-  const crestY = (x) => 26 + (1 - Math.pow(Math.sin(Math.PI * clamp(x / W, 0.03, 0.97)), 0.6)) * 130;
-  for (let pass = 0; pass < 3; pass++) {
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const x = W * (0.08 + 0.84 * (i / 40));
-      const y = crestY(x) + 10 + pass * 16 + Math.sin(i * 0.9 + pass) * 8;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = pass === 0 ? 'rgba(255,255,255,0.68)' : 'rgba(205,250,255,0.3)';
-    ctx.lineWidth = [16, 10, 6][pass]; ctx.shadowColor = 'rgba(150,240,255,0.9)'; ctx.shadowBlur = 16; ctx.stroke();
-  }
-  // foam clumps near crest
-  for (let i = 0; i < 80; i++) {
-    const x = W * (0.08 + 0.84 * rng());
-    const top = crestY(x);
-    const y = top - 12 + rng() * (95 + 45 * rng());
-    const r = 5 + rng() * 22;
-    const fg = ctx.createRadialGradient(x, y, 1, x, y, r);
-    fg.addColorStop(0, 'rgba(255,255,255,0.95)'); fg.addColorStop(0.55, 'rgba(215,250,255,0.5)'); fg.addColorStop(1, 'rgba(190,245,255,0)');
-    ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(x, y, r * (1 + rng() * 0.8), r * 0.7, rng() * 0.8, 0, TAU); ctx.fill();
-  }
-  // diagonal caustic streaks
-  for (let i = 0; i < 38; i++) {
-    const x = W * (0.07 + 0.86 * rng()), y = 120 + rng() * (H * 0.62);
-    const len = 60 + rng() * 170, sway = (rng() - 0.5) * 90;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + sway, y + len * 0.5, x + sway * 0.45, y + len);
-    ctx.strokeStyle = `rgba(210,250,255,${0.08 + rng() * 0.22})`; ctx.lineWidth = 3 + rng() * 9; ctx.stroke();
-  }
-  // bright bubbles
-  for (let i = 0; i < 42; i++) {
-    const x = W * (0.07 + 0.86 * rng()), y = 40 + rng() * H * 0.7, r = 2 + rng() * 5;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = `rgba(240,255,255,${0.4 + rng() * 0.5})`; ctx.fill();
-  }
-  // side mask
-  ctx.globalCompositeOperation = 'destination-in';
-  const mg = ctx.createLinearGradient(0, 0, W, 0);
-  mg.addColorStop(0, 'rgba(0,0,0,0)'); mg.addColorStop(0.1, 'rgba(0,0,0,1)'); mg.addColorStop(0.9, 'rgba(0,0,0,1)'); mg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'source-over';
-}
-
 // Brighter, broader water face for the v2 wave geometry (top of canvas = curling crest).
-function paintWaveFace(ctx, W, H, pal, seed) {
-  const rng = mulberry32(seed);
-  ctx.clearRect(0, 0, W, H);
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, pal.bright); g.addColorStop(0.16, pal.glow); g.addColorStop(0.42, pal.mid);
-  g.addColorStop(0.74, pal.midDeep); g.addColorStop(1, pal.deep);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  // translucent shallow-water light columns
-  for (let i = 0; i < 8; i++) {
-    const x = W * (0.06 + rng() * 0.88), w = 50 + rng() * 120;
-    const lg = ctx.createLinearGradient(0, 0, 0, H);
-    lg.addColorStop(0, 'rgba(255,255,255,0.4)'); lg.addColorStop(0.42, 'rgba(205,248,255,0.2)'); lg.addColorStop(1, 'rgba(120,205,255,0)');
-    ctx.fillStyle = lg;
-    ctx.beginPath(); ctx.moveTo(x - w * 0.4, 0); ctx.lineTo(x + w * 0.4, 0);
-    ctx.quadraticCurveTo(x + w * 0.8, H * 0.5, x + w * 1.25, H); ctx.lineTo(x - w * 0.95, H);
-    ctx.quadraticCurveTo(x - w * 0.2, H * 0.5, x - w * 0.4, 0); ctx.fill();
-  }
-  // deep-water bands at the base
-  for (let i = 0; i < 11; i++) {
-    const x = (rng() - 0.15) * W, w = 70 + rng() * 160;
-    const lg = ctx.createLinearGradient(0, H * 0.42, 0, H);
-    lg.addColorStop(0, 'rgba(4,28,96,0)'); lg.addColorStop(0.45, `rgba(4,26,92,${0.18 + rng() * 0.22})`); lg.addColorStop(1, 'rgba(3,18,72,0.6)');
-    ctx.fillStyle = lg;
-    ctx.beginPath(); ctx.moveTo(x, H * 0.36); ctx.bezierCurveTo(x + w * 0.45, H * 0.55, x - w * 0.3, H * 0.8, x + w * 0.35, H + 10);
-    ctx.lineTo(x + w * 1.6, H + 10); ctx.bezierCurveTo(x + w * 0.95, H * 0.8, x + w * 1.85, H * 0.55, x + w * 1.2, H * 0.36); ctx.closePath(); ctx.fill();
-  }
-  // flowing current streaks
-  for (let i = 0; i < 92; i++) {
-    const x = rng() * W, y = rng() * H, len = 80 + rng() * 260, sway = (rng() - 0.5) * 170;
-    ctx.beginPath(); ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x + sway * 0.4, y + len * 0.35, x - sway * 0.45, y + len * 0.7, x + sway * 0.35, y + len);
-    const light = rng() > 0.3;
-    ctx.strokeStyle = light ? `rgba(228,253,255,${0.07 + rng() * 0.24})` : `rgba(4,32,104,${0.13 + rng() * 0.22})`;
-    ctx.lineWidth = 2 + rng() * 12; ctx.lineCap = 'round'; ctx.stroke();
-  }
-  // caustic arcs / swells
-  for (let i = 0; i < 18; i++) {
-    const x = W * (0.06 + rng() * 0.88), y = 40 + rng() * H * 0.56, r = 40 + rng() * 118;
-    ctx.beginPath(); ctx.ellipse(x, y, r * 1.4, r * 0.45, rng() * 0.5 + 0.1, Math.PI * 0.08, Math.PI * 0.92);
-    ctx.strokeStyle = `rgba(235,254,255,${0.12 + rng() * 0.26})`; ctx.lineWidth = 5 + rng() * 12; ctx.lineCap = 'round'; ctx.stroke();
-  }
-  // foam fingers cascading down from the crest
-  for (let i = 0; i < 40; i++) {
-    const x = W * (0.05 + rng() * 0.9), y0 = 10 + rng() * rng() * H * 0.28, len = 50 + rng() * 200, w = 5 + rng() * 16, s = (rng() - 0.5) * 54;
-    const fg = ctx.createLinearGradient(0, y0, 0, y0 + len);
-    fg.addColorStop(0, 'rgba(255,255,255,0.9)'); fg.addColorStop(0.45, 'rgba(228,252,255,0.58)'); fg.addColorStop(1, 'rgba(190,245,255,0)');
-    ctx.strokeStyle = fg; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x, y0); ctx.quadraticCurveTo(x + s * 0.5, y0 + len * 0.5, x + s, y0 + len); ctx.stroke();
-  }
-  // dense foamy crest blobs
-  for (let i = 0; i < 160; i++) {
-    const x = rng() * W, topBand = Math.pow(rng(), 1.8), y = 8 + topBand * H * 0.36;
-    const r = 6 + rng() * 28 * (1 - topBand * 0.55);
-    const fg = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, 1, x, y, r);
-    fg.addColorStop(0, 'rgba(255,255,255,0.98)'); fg.addColorStop(0.5, 'rgba(226,251,255,0.66)'); fg.addColorStop(1, 'rgba(198,245,255,0)');
-    ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(x, y, r * (1.1 + rng() * 0.8), r * 0.72, rng() * 0.8, 0, TAU); ctx.fill();
-  }
-  // crisp bubbles + glints
-  for (let i = 0; i < 58; i++) {
-    const x = rng() * W, y = 20 + rng() * H * 0.8, r = 2 + rng() * 7;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = `rgba(240,254,255,${0.24 + rng() * 0.5})`; ctx.fill();
-  }
-  for (let i = 0; i < 28; i++) {
-    const x = rng() * W, y = H * (0.15 + rng() * 0.55), r = 3 + rng() * 12;
-    ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.beginPath(); ctx.ellipse(x, y, r * 1.8, r * 0.35, rng() * 0.5 - 0.25, 0, TAU); ctx.fill();
-  }
-  ctx.restore();
-  // soft alpha fade on the side edges only
-  ctx.globalCompositeOperation = 'destination-in';
-  const mg = ctx.createLinearGradient(0, 0, W, 0);
-  mg.addColorStop(0, 'rgba(0,0,0,0)'); mg.addColorStop(0.055, 'rgba(0,0,0,1)'); mg.addColorStop(0.945, 'rgba(0,0,0,1)'); mg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'source-over';
-}
-
-function paintWaveSparkle(ctx, W, H, seed) {
-  const rng = mulberry32(seed);
-  ctx.clearRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.lineCap = 'round';
-  // crest glow bands
-  for (let pass = 0; pass < 3; pass++) {
-    ctx.beginPath();
-    for (let i = 0; i <= 44; i++) {
-      const x = W * (0.045 + 0.91 * (i / 44));
-      const base = H * 0.055 + Math.sin((i / 44) * Math.PI * 3.2 + seed) * H * 0.022 + Math.sin((i / 44) * Math.PI * 7.1 + seed * 0.5) * H * 0.012;
-      const y = base + pass * H * 0.035;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = pass === 0 ? 'rgba(255,255,255,0.78)' : pass === 1 ? 'rgba(214,251,255,0.42)' : 'rgba(170,240,255,0.24)';
-    ctx.lineWidth = [28, 16, 8][pass]; ctx.shadowColor = 'rgba(160,240,255,0.9)'; ctx.shadowBlur = 20; ctx.stroke();
-  }
-  ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
-  // foam cascades
-  for (let i = 0; i < 60; i++) {
-    const x = W * (0.05 + rng() * 0.9), y = H * (0.01 + rng() * rng() * 0.3), len = 36 + rng() * 165, sw = (rng() - 0.5) * 44;
-    const fg = ctx.createLinearGradient(0, y, 0, y + len);
-    fg.addColorStop(0, 'rgba(255,255,255,0.9)'); fg.addColorStop(0.5, 'rgba(205,250,255,0.5)'); fg.addColorStop(1, 'rgba(170,238,255,0)');
-    ctx.strokeStyle = fg; ctx.lineWidth = 3 + rng() * 12;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + sw * 0.5, y + len * 0.5, x + sw, y + len); ctx.stroke();
-  }
-  // face caustic streaks
-  for (let i = 0; i < 46; i++) {
-    const x = W * (0.06 + 0.88 * rng()), y = H * (0.16 + 0.66 * rng()), len = 50 + rng() * 150, sw = (rng() - 0.5) * 90;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + sw, y + len * 0.5, x + sw * 0.45, y + len);
-    ctx.strokeStyle = `rgba(205,250,255,${0.09 + rng() * 0.24})`; ctx.lineWidth = 2.5 + rng() * 8; ctx.stroke();
-  }
-  // bright bubbles
-  for (let i = 0; i < 52; i++) {
-    const x = W * (0.06 + 0.88 * rng()), y = H * (0.06 + 0.5 * rng()), r = 2 + rng() * 5.5;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = `rgba(244,255,255,${0.45 + rng() * 0.5})`; ctx.fill();
-  }
-  // side mask
-  ctx.globalCompositeOperation = 'destination-in';
-  const mg = ctx.createLinearGradient(0, 0, W, 0);
-  mg.addColorStop(0, 'rgba(0,0,0,0)'); mg.addColorStop(0.055, 'rgba(0,0,0,1)'); mg.addColorStop(0.945, 'rgba(0,0,0,1)'); mg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'source-over';
-}
-
-function paintFoamCrest(ctx, W, H) {
-  ctx.clearRect(0, 0, W, H);
-  const rng = mulberry32(7741);
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(236,253,255,1)'); g.addColorStop(1, 'rgba(158,236,251,1)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  for (let i = 0; i < 90; i++) {
-    const x = rng() * W, y = H * (0.25 + rng() * 0.75), r = 4 + rng() * 13;
-    for (const off of [-W, 0, W]) {
-      ctx.beginPath(); ctx.ellipse(x + off, y, r * 1.7, r, 0, 0, TAU);
-      ctx.fillStyle = rng() > 0.45 ? 'rgba(112,216,246,0.42)' : 'rgba(255,255,255,0.85)'; ctx.fill();
-    }
-  }
-  for (let i = 0; i < 36; i++) {
-    const x = rng() * W, y = rng() * H * 0.55, r = 3 + rng() * 10;
-    for (const off of [-W, 0, W]) {
-      ctx.beginPath(); ctx.arc(x + off, y, r, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fill();
-    }
-  }
-}
-
-function paintFoamCluster(ctx, W, H, seed) {
-  ctx.clearRect(0, 0, W, H);
-  const rng = mulberry32(seed || 8123);
-  const cx = W / 2, cy = H / 2;
-  // soft cloud halo
-  let halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, W * 0.46);
-  halo.addColorStop(0, 'rgba(205,246,255,0.4)'); halo.addColorStop(0.55, 'rgba(180,238,255,0.16)'); halo.addColorStop(1, 'rgba(160,230,255,0)');
-  ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
-  // cluster of overlapping crisp bubbles/foam blobs
-  const blobs = [];
-  for (let i = 0; i < 26; i++) {
-    const a = rng() * TAU, d = Math.pow(rng(), 0.65) * W * 0.33;
-    blobs.push({ x: cx + Math.cos(a) * d * 1.08, y: cy + Math.sin(a) * d * 0.78, r: W * (0.045 + rng() * 0.085) });
-  }
-  blobs.sort((a, b) => b.r - a.r);
-  for (const b of blobs) {
-    const g = ctx.createRadialGradient(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.08, b.x, b.y, b.r);
-    g.addColorStop(0, 'rgba(255,255,255,0.98)'); g.addColorStop(0.55, 'rgba(232,252,255,0.82)'); g.addColorStop(0.86, 'rgba(178,238,252,0.42)'); g.addColorStop(1, 'rgba(160,230,252,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = rng() * TAU, d = rng() * W * 0.36;
-    const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.72, r = 3 + rng() * 9;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2.4; ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fill();
-  }
-}
-
-function paintFoamStrip(ctx, W, H) {
-  ctx.clearRect(0, 0, W, H);
-  const rng = mulberry32(6611);
-  // base soft white-aqua band
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(224,251,255,0.98)'); g.addColorStop(1, 'rgba(150,232,250,0.9)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  for (let i = 0; i < 70; i++) {
-    const x = rng() * W, y = H * (0.5 + rng() * 0.5), r = 5 + rng() * 16;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(126,224,248,0.5)' : 'rgba(255,255,255,0.85)'; ctx.fill();
-  }
-  for (let i = 0; i < 26; i++) {
-    const x = rng() * W, y = rng() * H * 0.5, r = 4 + rng() * 11;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
-  }
-}
-
 function paintFoamBlob(ctx, W, H, seed) {
   ctx.clearRect(0, 0, W, H);
   const rng = mulberry32(seed || 8123);
@@ -1574,68 +1142,6 @@ function paintLightningGround(ctx, W, H) {
     ctx.fillStyle = `rgba(230,252,255,${0.45 + rng() * 0.5})`; ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
-}
-
-// ---------------------------------------------------------------------------
-// Parametric wave wall geometry
-// ---------------------------------------------------------------------------
-function wavePoint(u, v, o) {
-  const s = u * 2 - 1;
-  const seed = o.seed ?? 0;
-  const pk = o.peakU ?? 0.5;
-  // broad, multi-swell wall: edges stay tall (~55%) so the silhouette reads as a wall, not a dome
-  const sw1 = 0.5 + 0.5 * Math.cos((u - pk) * Math.PI * 2.0);
-  const sw2 = 0.5 + 0.5 * Math.cos((u - pk - 0.28) * Math.PI * 3.0 + (seed % 2 ? 0.55 : -0.35));
-  const lumps = 1 + 0.03 * Math.sin(u * Math.PI * 4.2 + seed * 1.1) + 0.015 * Math.sin(u * Math.PI * 7.6 + seed * 1.9);
-  // tall broad wall: shoulders stay above ~60% so it reads as a wall, crest churns in 2 swells
-  const env = clamp((0.58 + 0.28 * sw1 + 0.16 * sw2) * lumps * (o.swell ?? 1), 0.5, 1.08);
-  const h = o.height * env;
-  // top rolls forward and slightly downward to form a breaking lip
-  const roll = (o.roll ?? 0.13) * Math.pow(clamp((v - 0.66) / 0.34, 0, 1), 2.1);
-  const y = h * (v - roll);
-  const q = clamp((v - 0.58) / 0.42, 0, 1);
-  const lip = (o.curl ?? 0.36) * h * q * q;
-  const lean = (o.lean ?? 0.15) * h * Math.pow(v, 1.65);
-  const wob = Math.sin(v * 5.2 + u * 4.4 + seed * 0.7) * (o.ripple ?? 3.5) * Math.sin(Math.PI * v);
-  const x = (u - 0.5) * o.width * (0.95 + 0.075 * v) + wob * 0.6;
-  const z = -(o.crescent ?? 0.24) * o.width * s * s + lean + lip + wob * 0.7;
-  return { x, y, z, h, env };
-}
-
-function makeWaveGeometry(o) {
-  const segX = o.segX ?? 28, segY = o.segY ?? 9;
-  const pos = [], uv = [], idx = [];
-  for (let j = 0; j <= segY; j++) {
-    const v = j / segY;
-    for (let i = 0; i <= segX; i++) {
-      const u = i / segX;
-      const p = wavePoint(u, v, o);
-      pos.push(p.x, p.y, p.z);
-      uv.push(u, v);
-    }
-  }
-  for (let j = 0; j < segY; j++) {
-    for (let i = 0; i < segX; i++) {
-      const a = j * (segX + 1) + i, b = a + 1, c = a + segX + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function makeCrestCurve(o, u0 = 0.055, u1 = 0.945, samples = 26) {
-  const pts = [];
-  for (let i = 0; i < samples; i++) {
-    const u = lerp(u0, u1, i / (samples - 1));
-    const p = wavePoint(u, 1, o);
-    pts.push(new THREE.Vector3(p.x, p.y + 5, p.z + 6));
-  }
-  return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
 }
 
 // ---------------------------------------------------------------------------
@@ -1788,10 +1294,16 @@ function paintWaveWallBase(ctx, W, H, cfg) {
   }
   ctx.restore();
 
-  // ---- 2) foam crest puffs along the main contour (outside the body, soft spilling edge)
-  for (let i = 0; i < 150; i++) {
+  // ---- 2) crisp foam crest line + tighter puffs along the main contour
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 8) {
+    const y = waveWallTopY(x, cfg) - 3;
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = 'rgba(244,254,255,0.95)'; ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+  for (let i = 0; i < 165; i++) {
     const x = rng() * W, top = waveWallTopY(x, cfg);
-    foamBlob2D(ctx, x, top + (rng() - 0.5) * 16, 6 + rng() * 18, 0.92);
+    foamBlob2D(ctx, x, top + (rng() - 0.5) * 14, 5 + rng() * 13, 0.92);
   }
 
   // ---- 3) big breaking-wave hook crests with claws
@@ -1829,12 +1341,17 @@ function paintWaveWallBase(ctx, W, H, cfg) {
     const archPts = [];
     for (let i = 0; i <= 10; i++) archPts.push(bez2(a.p0, a.c1, a.c2, a.p1, i / 10));
     for (let i = 1; i <= 13; i++) archPts.push(bez2(a.p1, a.c3, a.c4, a.p2, i / 13));
-    for (let k = 0; k < 62; k++) {
+    // crisp white rim stroke underneath the fluffy foam so the curl reads sharp in bright arenas
+    ctx.beginPath();
+    archPts.forEach((q, i) => { if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]); });
+    ctx.strokeStyle = '#f6feff'; ctx.lineWidth = S * 0.115; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = 'rgba(150,232,252,0.55)'; ctx.lineWidth = S * 0.036; ctx.lineCap = 'round'; ctx.stroke();
+    for (let k = 0; k < 56; k++) {
       const i = Math.min(archPts.length - 1, (rng() * (archPts.length - 1)) | 0);
       const q = archPts[i];
       const nx = q[0] - cxm, ny = q[1] - cym, nl = Math.hypot(nx, ny) || 1;
-      const rr = 11 + rng() * 22 + (p.S > 120 ? 5 : 0);
-      foamBlob2D(ctx, q[0] + (nx / nl) * rr * 0.35 + (rng() - 0.5) * 10, q[1] + (ny / nl) * rr * 0.35 + (rng() - 0.5) * 10, rr, 0.96);
+      const rr = 7 + rng() * 15 + (p.S > 120 ? 3 : 0);
+      foamBlob2D(ctx, q[0] + (nx / nl) * rr * 0.35 + (rng() - 0.5) * 8, q[1] + (ny / nl) * rr * 0.35 + (rng() - 0.5) * 8, rr, 0.95);
     }
     // foam talons hanging from the curling tip
     const tip = a.p2;
@@ -1859,7 +1376,7 @@ function paintWaveWallBase(ctx, W, H, cfg) {
   ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
   const bg = ctx.createLinearGradient(0, H * 0.84, 0, H);
   bg.addColorStop(0, 'rgba(0,0,0,1)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = bg; ctx.fillRect(0, H * 0.84, W, H * 0.16);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over';
 }
 
@@ -1918,7 +1435,7 @@ function paintWaveWallGlow(ctx, W, H, cfg) {
   ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H);
   const bg = ctx.createLinearGradient(0, H * 0.82, 0, H);
   bg.addColorStop(0, 'rgba(0,0,0,1)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = bg; ctx.fillRect(0, H * 0.82, W, H * 0.18);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over';
 }
 
@@ -1973,6 +1490,33 @@ function makeBoltCurve(points) {
   const path = new THREE.CurvePath();
   for (let i = 0; i < points.length - 1; i++) path.add(new THREE.LineCurve3(points[i], points[i + 1]));
   return path;
+}
+
+// Tube built from a CurvePath with linearly tapered radius (sharp lightning forks, organic foam rolls).
+function makeTaperedTubeGeometry(curve, rBase, rTip, tubular = 22, radial = 5, power = 0.85) {
+  const frames = curve.computeFrenetFrames(tubular, false);
+  const pos = [], idx = [];
+  for (let i = 0; i <= tubular; i++) {
+    const t = i / tubular;
+    const p = curve.getPointAt(t);
+    const N = frames.normals[i], B = frames.binormals[i];
+    const r = lerp(rBase, rTip, Math.pow(t, power));
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * TAU, c = Math.cos(a), s = Math.sin(a);
+      pos.push(p.x + r * (c * N.x + s * B.x), p.y + r * (c * N.y + s * B.y), p.z + r * (c * N.z + s * B.z));
+    }
+  }
+  for (let i = 0; i < tubular; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * (radial + 1) + j, b = a + 1, c = a + radial + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function makeBoltBranch(rng, start, dir, len, steps = 5) {
@@ -2164,9 +1708,9 @@ export class UltimateFX3D {
 
     // fire mane (two additive layers)
     const maneOuterMat = this._trackMat(fx, this._mat(maneOuterTex, { additive: true, opacity: 0.95 }), 0.95);
-    const maneOuter = this._mesh(spirit, new THREE.PlaneGeometry(474, 474), maneOuterMat, 3, [0, 184, -18]);
+    const maneOuter = this._mesh(spirit, new THREE.PlaneGeometry(508, 508), maneOuterMat, 3, [0, 186, -18]);
     const maneInnerMat = this._trackMat(fx, this._mat(maneInnerTex, { additive: true, opacity: 0.92 }), 0.92);
-    const maneInner = this._mesh(spirit, new THREE.PlaneGeometry(388, 388), maneInnerMat, 4, [0, 188, -11]);
+    const maneInner = this._mesh(spirit, new THREE.PlaneGeometry(416, 416), maneInnerMat, 4, [0, 190, -11]);
 
     // 3D flame spikes arranged around the crown (flicker in length)
     const spikes = new THREE.Group();
@@ -2181,8 +1725,8 @@ export class UltimateFX3D {
     const spikeDefs = [];
     for (let i = 0; i < 11; i++) {
       const a = -Math.PI * 0.5 + (i - 5) * 0.25 + (rng() - 0.5) * 0.06;
-      const r = 142 + rng() * 24;
-      spikeDefs.push({ a, r, len: 92 + rng() * 70, w: 15 + rng() * 10, phase: rng() * 7, mat: spikeMats[i % 2], z: -18 + rng() * 12, order: 2 });
+      const r = 150 + rng() * 22;
+      spikeDefs.push({ a, r, len: 74 + rng() * 60, w: 13 + rng() * 9, phase: rng() * 7, mat: spikeMats[i % 2], z: -20 + rng() * 10, order: 2 });
     }
     for (const sd of spikeDefs) {
       const m = new THREE.Mesh(spikeGeo, sd.mat);
@@ -2222,8 +1766,8 @@ export class UltimateFX3D {
     headGlow.scale.setScalar(1.004);
 
     // eye + mouth flares
-    const eyeL = this._sprite(fx, spirit, { color: 0xffc63a, size: 66, pos: [-41, 200, 9], opacity: 0.82, order: 12 });
-    const eyeR = this._sprite(fx, spirit, { color: 0xffc63a, size: 66, pos: [41, 200, 9], opacity: 0.82, order: 12 });
+    const eyeL = this._sprite(fx, spirit, { color: 0xffb62e, size: 76, pos: [-41, 200, 9], opacity: 0.86, order: 12 });
+    const eyeR = this._sprite(fx, spirit, { color: 0xffb62e, size: 76, pos: [41, 200, 9], opacity: 0.86, order: 12 });
     const mouthGlow = this._sprite(fx, spirit, { color: 0xff8a22, size: 118, pos: [0, 96, 12], opacity: 0.45, order: 11 });
 
     // rising embers (Points)
@@ -2430,16 +1974,16 @@ export class UltimateFX3D {
       const lowerPos = [-((606 - 320) * lowerW / 640), ((64 - 224) * lowerH / 448), -7];
       const lowerMat = this._trackMat(fx, this._mat(wingLowerTex, { opacity: 1 }), 1);
       const lowerMesh = this._mesh(lowerSub, new THREE.PlaneGeometry(lowerW, lowerH), lowerMat, 5, lowerPos);
-      const lowerGlowMat = this._trackMat(fx, this._mat(wingLowerGlowTex, { additive: true, opacity: 0.38 }), 0.38);
+      const lowerGlowMat = this._trackMat(fx, this._mat(wingLowerGlowTex, { additive: true, opacity: 0.34 }), 0.34);
       const lowerGlow = this._mesh(lowerSub, new THREE.PlaneGeometry(lowerW * 1.04, lowerH * 1.04), lowerGlowMat, 6, [lowerPos[0], lowerPos[1], lowerPos[2] + 1.5]);
       // upper (sweeping) feathers — rooted at canvas (706, 560) of the 768x640 texture
       const upW = 214, upH = 178.3;
       const upPos = [-((706 - 384) * upW / 768), ((560 - 320) * upH / 640), 0];
       const upperMat = this._trackMat(fx, this._mat(wingUpperTex, { opacity: 1 }), 1);
       const upperMesh = this._mesh(g, new THREE.PlaneGeometry(upW, upH), upperMat, 8, upPos);
-      const upperGlowMat = this._trackMat(fx, this._mat(wingUpperGlowTex, { additive: true, opacity: 0.46 }), 0.46);
+      const upperGlowMat = this._trackMat(fx, this._mat(wingUpperGlowTex, { additive: true, opacity: 0.42 }), 0.42);
       const upperGlow = this._mesh(g, new THREE.PlaneGeometry(upW * 1.045, upH * 1.045), upperGlowMat, 9, [upPos[0], upPos[1], upPos[2] + 1.6]);
-      return { g, lowerSub, lowerMesh, lowerGlow, upperMesh, upperGlow, lowerMat, lowerGlowMat, upperMat, upperGlowMat, lowerGlowBase: 0.38, upperGlowBase: 0.46 };
+      return { g, lowerSub, lowerMesh, lowerGlow, upperMesh, upperGlow, lowerMat, lowerGlowMat, upperMat, upperGlowMat, lowerGlowBase: 0.34, upperGlowBase: 0.42 };
     };
     const wingL = makeWing();
     wingL.g.position.set(-18, 20, -2);
@@ -2461,10 +2005,10 @@ export class UltimateFX3D {
     const core = this._sprite(fx, flight, { color: 0xfff0b0, size: 104, pos: [0, 0, 12], opacity: 0.5, order: 12 });
 
     // head
-    const headGeo = new THREE.PlaneGeometry(162, 121.5);
+    const headGeo = new THREE.PlaneGeometry(172, 129);
     const headMat = this._trackMat(fx, this._mat(headTex, { opacity: 1 }), 1);
-    const headMesh = this._mesh(flight, headGeo, headMat, 13, [10, 85, 12]);
-    const eyeGlow = this._sprite(fx, flight, { color: 0xffdc5a, size: 44, pos: [10 + 22, 84.5, 19], opacity: 0.82, order: 14 });
+    const headMesh = this._mesh(flight, headGeo, headMat, 13, [10, 87, 12]);
+    const eyeGlow = this._sprite(fx, flight, { color: 0xffd35a, size: 34, pos: [10 + 23.6, 86.9, 19], opacity: 0.55, order: 14 });
 
     // ember trail (root-local points, computed along flight path with lag)
     const trailCount = 88;
@@ -2481,9 +2025,9 @@ export class UltimateFX3D {
 
     const fwdX = Math.sin(angle), fwdZ = Math.cos(angle);
     const flyZAt = (tt) => 118 + 180 * easeOutCubic(clamp(tt * 1.08, 0, 1));
-    let burst1 = false, burst2 = false, burstT = 0;
+    let burst1 = false, burst2 = false;
 
-    fx.update = (age, t, dt) => {
+    fx.update = (age, t) => {
       const fade = fadeTail(t, 0.65);
       const appear = smooth(age / 0.075);
       const beat = clamp(age / Math.max(0.16, dur * 0.26), 0, 1);
@@ -2536,7 +2080,7 @@ export class UltimateFX3D {
       core.scale.set(cs, cs, 1);
       core.material.userData.fxBase = 0.42 + 0.16 * Math.sin(age * 15.5 + 0.5);
       headMesh.rotation.z = Math.sin(age * 7.6) * 0.035;
-      eyeGlow.material.userData.fxBase = 0.72 + 0.24 * Math.sin(age * 24);
+      eyeGlow.material.userData.fxBase = 0.5 + 0.18 * Math.sin(age * 24);
 
       // ground light follows + spawn ring expands
       groundGlow.position.set(bobX * 0.7, 2.2, 128 + (flyZ - 120) * 0.86);
@@ -2579,7 +2123,6 @@ export class UltimateFX3D {
         burst1 = true;
         this._burst(x + fwdX * 120, 30, z + fwdZ * 120, { count: 22, color: 0xffb43a, colors: [0xfff2b8, 0xffc247, 0xff7a1c], speed: 290, spread: 1, size: 12, life: 0.65, gravity: -50, up: 0.45 });
       }
-      burstT += dt;
       if (!burst2 && age >= dur * 0.32) {
         burst2 = true;
         const lz = flyZ;
@@ -2666,21 +2209,21 @@ export class UltimateFX3D {
     const addCloud = (wall, u, canvasY, baseSize) => {
       const p = waveWallLocal(wall.worldW, wall.worldH, wall.opt, u, canvasY);
       const sp = this._sprite(fx, wall.grp, { map: foamSoftTex, color: 0xf4feff, size: 150, pos: [p.x, p.y + 10, p.z + 14], opacity: 0.62, order: 8, depthTest: false });
-      foamClouds.push({ sp, baseX: p.x, baseY: p.y + 10, baseZ: p.z + 14, baseSize, phase: rng() * 6, op: 0.46 + rng() * 0.18 });
+      foamClouds.push({ sp, baseX: p.x, baseY: p.y + 10, baseZ: p.z + 14, baseSize, phase: rng() * 6, op: 0.52 + rng() * 0.14 });
     };
     for (const wi of [2, 1, 3]) {
       const wall = walls[wi];
       for (const peak of wall.cfg.peaks) {
         const u = peak.x / 1024;
         const cy = Math.max(26, waveWallTopY(peak.x, wall.cfg) - peak.S * 0.42);
-        addCloud(wall, u, cy, 118 + rng() * 52 + (wi === 2 ? 26 : 0));
+        addCloud(wall, u, cy, 92 + rng() * 40 + (wi === 2 ? 20 : 0));
       }
     }
-    addCloud(walls[2], 0.61, waveWallTopY(0.61 * 1024, walls[2].cfg) - 8, 104 + rng() * 34);
+    addCloud(walls[2], 0.61, waveWallTopY(0.61 * 1024, walls[2].cfg) - 8, 86 + rng() * 28);
 
     // crest spray points (mist & droplets kicked off the hooks)
-    const sprayCount = 44;
-    const spray = this._points(fx, travel, sprayCount, { map: foamSoftTex, size: 48, opacity: 0.9, order: 9, depthTest: false });
+    const sprayCount = 38;
+    const spray = this._points(fx, travel, sprayCount, { map: foamSoftTex, size: 42, opacity: 0.9, order: 9, depthTest: false });
     const spraySeeds = [];
     for (let i = 0; i < sprayCount; i++) {
       const wallIdx = i < 10 ? 1 : i < 32 ? 2 : 3;
@@ -2844,39 +2387,49 @@ export class UltimateFX3D {
         return m;
       };
       // main bolt: deep-blue body + cyan halo + white core
-      mkTube(mainCurve, 19, matBase, 11, 96, 6);
-      mkTube(mainCurve, 12.5, matHalo, 12, 96, 6);
-      mkTube(mainCurve, 5.4, matMid, 13, 96, 6);
-      mkTube(mainCurve, 2.6, matCore, 14, 96, 6);
+      mkTube(mainCurve, 21, matBase, 11, 96, 6);
+      mkTube(mainCurve, 14, matHalo, 12, 96, 6);
+      mkTube(mainCurve, 6.2, matMid, 13, 96, 6);
+      mkTube(mainCurve, 3.0, matCore, 14, 96, 6);
       // bright sprites along the main bolt for bloom
       const bloomPositions = [mainPts[2], mainPts[5], mainPts[8], mainPts[11]];
       const bloomSprites = [];
       for (let i = 0; i < bloomPositions.length; i++) {
         const p = bloomPositions[i];
-        const sp = this._sprite(fx, grp, { color: i % 2 ? baseColor.getHex() : 0xffffff, size: i === 2 ? 250 : 185, pos: [p.x, p.y, p.z + 6], opacity: 0.6, order: 13 });
+        const sp = this._sprite(fx, grp, { color: i % 2 ? baseColor.getHex() : 0xffffff, size: i === 2 ? 255 : 190, pos: [p.x, p.y, p.z + 6], opacity: 0.6, order: 13 });
         bloomSprites.push(sp);
       }
-      // branches: 4 main forks + occasional sub-fork
+      // branches: 4 tapered main forks + sub-forks, each ending in a tiny glow ember
+      const mkTaper = (curve, r0, r1, mat, order, tubular, radial) => this._mesh(grp, makeTaperedTubeGeometry(curve, r0, r1, tubular, radial), mat, order);
       const branchStarts = [2, 4, 6, 8];
       const branchDirs = [[1, 0.5], [-1, 0.45], [0.75, 0.7], [-0.8, -0.5]];
+      const tipSprites = [];
       for (let b = 0; b < 4; b++) {
         const sIdx = branchStarts[b];
         const start = mainPts[sIdx].clone();
-        const len = 150 + rng() * 150;
+        const len = 165 + rng() * 150;
         const d = branchDirs[(b + vi) % 4];
         const dir = new THREE.Vector3(d[0] * (0.7 + rng() * 0.5), 0, d[1] * (0.7 + rng() * 0.5));
         const pts = makeBoltBranch(rng, start, dir, len, 5);
         const curve = makeBoltCurve(pts);
-        mkTube(curve, 6.2, matBranchHalo, 12, 32, 5);
-        mkTube(curve, 2.2, matBranchCore, 14, 32, 5);
+        mkTaper(curve, 7.4, 0.6, matBranchHalo, 12, 24, 5);
+        mkTaper(curve, 2.8, 0.3, matBranchCore, 14, 24, 5);
+        const tip = pts[pts.length - 1];
+        const tipSp = this._sprite(fx, grp, { color: baseColor.getHex(), size: 86, pos: [tip.x, tip.y, tip.z + 4], opacity: 0.55, order: 14 });
+        bloomSprites.push(tipSp);
+        tipSprites.push(tipSp);
         // fork from branch midpoint
-        if (b < 2 || rng() > 0.4) {
+        if (b < 3 || rng() > 0.35) {
           const fStart = pts[2].clone();
           const fd = new THREE.Vector3(-dir.x * 0.8 + (rng() - 0.5) * 0.8, 0, (rng() - 0.3) * 0.9);
-          const fPts = makeBoltBranch(rng, fStart, fd, 70 + rng() * 70, 3);
+          const fPts = makeBoltBranch(rng, fStart, fd, 80 + rng() * 75, 4);
           const fCurve = makeBoltCurve(fPts);
-          mkTube(fCurve, 3.4, matBranchHalo, 12, 18, 4);
-          mkTube(fCurve, 1.3, matBranchCore, 14, 18, 4);
+          mkTaper(fCurve, 4.2, 0.4, matBranchHalo, 12, 16, 4);
+          mkTaper(fCurve, 1.7, 0.25, matBranchCore, 14, 16, 4);
+          const fTip = fPts[fPts.length - 1];
+          const fSp = this._sprite(fx, grp, { color: 0xffffff, size: 62, pos: [fTip.x, fTip.y, fTip.z + 4], opacity: 0.5, order: 14 });
+          bloomSprites.push(fSp);
+          tipSprites.push(fSp);
         }
       }
       const v = { grp, mats: { matBase, matHalo, matMid, matCore, matBranchHalo, matBranchCore }, bloomSprites, mainPts };
@@ -2894,7 +2447,6 @@ export class UltimateFX3D {
     let lastStrike = -1;
     let lastStrikeAge = 0;
     let sparkT0 = 0;
-    const fwd = { x: 0, z: 0 };
 
     fx.update = (age, t, dt, time, fxRef) => {
       // find active strike
@@ -2949,7 +2501,6 @@ export class UltimateFX3D {
         }
       }
       // ground flash: resets & expands on each strike
-      const sinceStrike = strikeIdx !== -1 ? (t - strikes[strikeIdx].a) * dur : 1;
       const sProgress = strikeIdx !== -1 ? sp : 1;
       const gEnv = env > 0 ? env : afterglow;
       const discScale = lerp(0.62, 1.28, easeOutCubic(clamp(sProgress, 0, 1)));

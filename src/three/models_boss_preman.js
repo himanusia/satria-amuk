@@ -824,6 +824,15 @@ export function createPreman3D() {
     m.visible = false; m.frustumCulled = false;
     fxRoot.add(m); dustPuffs.push(m);
   }
+  // soft cloud sprites layered behind the solid puffs for comic-book smoke silhouettes
+  const cloudSprites = [];
+  for (let i = 0; i < 4; i++) {
+    const mat = new THREE.SpriteMaterial({ map: puffTex, color: 0xfff0dc, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false });
+    const s = new THREE.Sprite(mat);
+    s.scale.set(40, 26, 1); s.visible = false; s.renderOrder = 2;
+    fxRoot.add(s);
+    cloudSprites.push({ sprite: s, mat });
+  }
 
   // aura glows behind the body (depth-tested so they halo the silhouette)
   const auraBackMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff3a16, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false });
@@ -1257,9 +1266,7 @@ export function createPreman3D() {
     return fxEffort;
   }
 
-  // ============================ FX STATE ===================================
-  let lastFx = { tele: 0, slash: 0, sweep: 0, ring: 0, dust: 0, stars: 0 };
-
+  // ============================ FX =========================================
   function updateFx(anim, kind, p, t, sdt, fxEffort) {
     const rage = rageBlend;
     const pulse = 0.5 + 0.5 * Math.sin(t * 6.5);
@@ -1405,21 +1412,28 @@ export function createPreman3D() {
       ringFx.scale.set(ringScale, 1, ringScale);
     } else ringFx.visible = false;
 
-    // dust puffs
+    // dust puffs + soft cloud sprites
     dustMat.opacity = 0;
+    for (const c of cloudSprites) { c.sprite.visible = false; c.mat.opacity = 0; }
     if (dust > 0.015 && dustMode) {
       dustMat.opacity = dust;
       if (dustMode === 'spawn') {
         const q = clamp(p / 0.55, 0, 1), e = easeOutCubic(q);
+        const bob = Math.sin(Math.PI * q) * 5;
         for (let i = 0; i < dustPuffs.length; i++) {
-          const a = 0.55 + (i / dustPuffs.length) * TAU;
-          const rad = 36 + e * 40;
-          const bob = Math.sin(Math.PI * q) * 5;
-          const sz = (6.6 + e * 5.2) * (0.86 + 0.28 * (i % 2));
+          const a = 0.3 + (i / dustPuffs.length) * TAU + 0.25;
+          const rad = 38 + e * 42;
+          const sz = (6.3 + e * 5.0) * (0.86 + 0.28 * (i % 2));
           const m = dustPuffs[i];
           m.visible = true;
           m.position.set(Math.cos(a) * rad * 1.2, 4 + bob + (i % 2) * 3, 4 + Math.sin(a) * rad * 0.85);
           m.scale.set(sz, sz * 0.82, sz);
+          const c = cloudSprites[i];
+          c.sprite.visible = true;
+          c.sprite.position.set(Math.cos(a + 0.3) * (rad + 8) * 1.2, 13 + bob * 1.4 + (i % 2) * 5, 4 + Math.sin(a + 0.3) * (rad + 8) * 0.85);
+          const cs = 34 + e * 16 + (i % 2) * 8;
+          c.sprite.scale.set(cs, cs * 0.68, 1);
+          c.mat.opacity = dust * 0.68;
         }
       } else if (dustMode === 'slam') {
         const q = clamp((p - 0.46) / 0.36, 0, 1), e = easeOutCubic(q);
@@ -1431,6 +1445,12 @@ export function createPreman3D() {
           m.visible = true;
           m.position.set(74 + Math.cos(a) * rad * 1.15, 4 + Math.sin(Math.PI * q) * 7 + (i % 2) * 2.5, 58 + Math.sin(a) * rad * 0.8);
           m.scale.set(sz, sz * 0.82, sz);
+          const c = cloudSprites[i];
+          c.sprite.visible = true;
+          c.sprite.position.set(72 + Math.cos(a + 0.2) * (rad + 7) * 1.15, 16 + Math.sin(Math.PI * q) * 10, 60 + Math.sin(a + 0.2) * (rad + 7) * 0.8);
+          const cs = 26 + e * 14 + (i % 2) * 6;
+          c.sprite.scale.set(cs, cs * 0.66, 1);
+          c.mat.opacity = dust * 0.72;
         }
       } else if (dustMode === 'charge') {
         const ph = t * 11.0;
@@ -1441,6 +1461,11 @@ export function createPreman3D() {
           m.visible = true;
           m.position.set(-28 + i * 12 + Math.sin(ph + i * 1.4) * 5, 4 + 2.5 * Math.sin(Math.PI * f), -16 - f * 30);
           m.scale.set(sz, sz * 0.8, sz);
+          const c = cloudSprites[i];
+          c.sprite.visible = true;
+          c.sprite.position.set(-22 + i * 12 + Math.sin(ph + i) * 5, 13 + 2 * Math.sin(Math.PI * f), -24 - f * 28);
+          c.sprite.scale.set(32 + 8 * f, 21, 1);
+          c.mat.opacity = Math.sin(Math.PI * f) * 0.5;
         }
         dustMat.opacity = dust * (0.68 + 0.2 * Math.sin(ph * 2));
       }
@@ -1463,7 +1488,6 @@ export function createPreman3D() {
         s.mat.rotation = t * 2.4 + i * 0.7;
       }
     }
-    lastFx = { tele, slash, sweep, ring: ringOp, dust, stars: starEnv };
   }
 
   // ============================ UPDATE =====================================

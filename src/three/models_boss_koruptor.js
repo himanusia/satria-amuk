@@ -10,7 +10,7 @@
 // Single instance on screen — meshes are not merged. No top-level DOM/WebGL.
 import * as THREE from 'three';
 import {
-  addOutline, toonMat, basicMat, part, G, canvasTexture, glowSprite, glowTexture,
+  toonMat, basicMat, part, canvasTexture, glowSprite, glowTexture,
   blobShadow, disposeObject, clamp, lerp, damp, easeOutCubic, easeInOut, TAU,
 } from './kit.js';
 
@@ -754,7 +754,6 @@ export function createKoruptor3D() {
         const a = thrust * (1 - 0.16 * settle);
         const tr = Math.sin(tm * 38) * 0.018 * a;
         if (ak === 'summon') {
-          void tr;
           // sweeping arms wide, halo + coins spin
           T.bY = 3.5 * a; T.bZ = 3 * a; T.bRX = -0.1 * a; T.tRX = -0.1 * a; T.tSY = 1 + 0.03 * a;
           T.hRX = -0.16 * a;
@@ -1060,8 +1059,6 @@ export function createKoruptor3D() {
       slamFlash.material.opacity = sl * 0.72; slamFlash.scale.setScalar(36 + 86 * sl);
       slamCore.material.opacity = sl * 0.82; slamCore.scale.setScalar(16 + 42 * sl);
     } else { GL.ringS.opacity = 0; GL.ringS2.opacity = 0; }
-
-    void lerp;
   }
 
   function dispose() {

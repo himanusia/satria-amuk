@@ -19,7 +19,7 @@ const SHOULDER_L = new THREE.Vector3(-36.5, 96.8, 1.5);
 const SHOULDER_R = new THREE.Vector3(36.5, 96.8, 1.5);
 const GRIP_LEAD = new THREE.Vector3(0, 3.6, 8.0);          // top of briefcase handle
 const GRIP_SUPPORT = new THREE.Vector3(-18.2, -10.0, 12.5); // side bar on case
-const HEAD_Y = 102.0;
+const HEAD_Y = 103.5;
 const HEAD_Z = 3.0;
 
 // ---- Banknote fan definition (capeRoot local): [x,y,z, rz, ry, rx, scale, tint, phase, drift]
@@ -59,7 +59,7 @@ const BASE_POSE = {
   legLx: 0, legRx: 0, legLz: -0.04, legRz: 0.04,
   upperRx: 0.04, upperRy: 0, upperRz: 0,
   headRx: -0.02, headRy: -0.14, headRz: 0.05,
-  cpx: -3, cpy: 84, cpz: 12, crx: -0.20, cry: 1.06, crz: -0.10,
+  cpx: -5, cpy: 86, cpz: 14, crx: -0.20, cry: 1.02, crz: 0.28,
   lfree: 0, lhx: -16, lhy: 84, lhz: 36,
   charge: 0, flash: 0, brim: 0.14, shockAmt: 0, shockScale: 30, shockAtMuzzle: 0,
   glint: 0.1,
@@ -70,7 +70,7 @@ const BASE_POSE = {
 const POSE_LAMBDA = {
   charge: 17, flash: 27, brim: 18, shockAmt: 22, shockScale: 20, glint: 12, monoPop: 20,
   eyeWobble: 12, mouthOpen: 14, mouthOuch: 16, browAngry: 13, browRaise: 13, eyeOpen: 15, lidY: 15,
-  pupil: 14, lookX: 16, lookY: 14, aura: 14, stars: 14, lfree: 13, cache: 0,
+  pupil: 14, lookX: 16, lookY: 14, aura: 14, stars: 14, lfree: 13,
 };
 const _NUM_KEYS = Object.keys(BASE_POSE);
 
@@ -387,19 +387,19 @@ export function createTaipan3D() {
   // gold watch-chain smiling across the waistcoat
   torsoTrimGeos.push(xform(new THREE.TorusGeometry(7.0, 0.95, 6, 18, Math.PI * 0.94), { p: [10.2, 84.2, 36.3], r: [-0.12, 0.1, Math.PI + 0.10] }));
   // cravat pin ring
-  torsoTrimGeos.push(xform(new THREE.TorusGeometry(3.5, 1.05, 7, 18), { p: [0, 98.8, 30.9] }));
+  torsoTrimGeos.push(xform(new THREE.TorusGeometry(3.4, 1.05, 7, 18), { p: [0, 94.6, 30.5] }));
   const torsoGold = part(mergeAll(torsoTrimGeos), goldLightMat, { name: 'taipan_suitGold' });
   body.add(torsoGold);
 
-  // cravat (bright emerald ascot) — merged puffs, tucked below the chin
+  // cravat (bright emerald ascot) — merged puffs, sitting low on the chest so the grin stays clear
   const cravat = part(mergeAll([
-    xform(new THREE.SphereGeometry(1, 14, 10), { p: [0, 97.2, 24.4], s: [9.6, 6.2, 6.2] }),
-    xform(new THREE.SphereGeometry(1, 10, 8), { p: [-6.2, 96.6, 24.4], s: [4.2, 5.0, 3.9] }),
-    xform(new THREE.SphereGeometry(1, 10, 8), { p: [6.2, 96.6, 24.4], s: [4.2, 5.0, 3.9] }),
-    xform(new THREE.SphereGeometry(1, 12, 8), { p: [0, 100.2, 26.4], s: [4.6, 3.6, 3.9] }),
+    xform(new THREE.SphereGeometry(1, 14, 10), { p: [0, 93.4, 24.4], s: [9.6, 6.2, 6.2] }),
+    xform(new THREE.SphereGeometry(1, 10, 8), { p: [-6.2, 92.8, 24.4], s: [4.2, 5.0, 3.9] }),
+    xform(new THREE.SphereGeometry(1, 10, 8), { p: [6.2, 92.8, 24.4], s: [4.2, 5.0, 3.9] }),
+    xform(new THREE.SphereGeometry(1, 12, 8), { p: [0, 96.4, 26.2], s: [4.6, 3.6, 3.9] }),
   ]), emeraldBrightMat, { outline: 1.06, name: 'taipan_cravat' });
   body.add(cravat);
-  const pinGem = part(G.octa(1), pinMat, { pos: [0, 98.8, 32.2], scale: [1.8, 2.4, 1.5], outline: 1.16, name: 'taipan_pin' });
+  const pinGem = part(G.octa(1), pinMat, { pos: [0, 94.6, 31.8], scale: [1.8, 2.4, 1.5], outline: 1.16, name: 'taipan_pin' });
   body.add(pinGem);
 
   // =========================================================================
@@ -552,42 +552,42 @@ export function createTaipan3D() {
   // =========================================================================
   // HEAD — fat jowly tycoon face, monocle, curled moustache, slicked hair, crown
   // =========================================================================
-  const head = new THREE.Group(); head.name = 'taipan_head'; head.position.set(0, HEAD_Y, HEAD_Z); head.rotation.order = 'YXZ'; body.add(head);
+  const head = new THREE.Group(); head.name = 'taipan_head'; head.position.set(0, HEAD_Y, HEAD_Z); head.rotation.order = 'YXZ'; head.scale.set(1, 0.95, 1); body.add(head);
 
   // skull + jowls + ears (one skin mesh)
   const headSkin = part(mergeAll([
-    xform(new THREE.SphereGeometry(1, 22, 16), { p: [0, 11.6, 0], s: [19, 16.2, 17.8] }),
-    xform(new THREE.SphereGeometry(1, 18, 12), { p: [0, 4.4, 3.4], s: [15.4, 7.4, 14.2] }),
-    xform(new THREE.SphereGeometry(1, 10, 8), { p: [-18.8, 10.2, 0.6], s: [3.0, 4.8, 3.4] }),
-    xform(new THREE.SphereGeometry(1, 10, 8), { p: [18.8, 10.2, 0.6], s: [3.0, 4.8, 3.4] }),
+    xform(new THREE.SphereGeometry(1, 22, 16), { p: [0, 11.8, 0], s: [19, 16.2, 17.8] }),
+    xform(new THREE.SphereGeometry(1, 18, 12), { p: [0, 4.8, 3.4], s: [15.4, 7.2, 14.2] }),
+    xform(new THREE.SphereGeometry(1, 10, 8), { p: [-18.8, 10.4, 0.6], s: [3.0, 4.8, 3.4] }),
+    xform(new THREE.SphereGeometry(1, 10, 8), { p: [18.8, 10.4, 0.6], s: [3.0, 4.8, 3.4] }),
   ]), skinMat, { outline: 1.035, name: 'taipan_headSkin' });
   head.add(headSkin);
 
   // snobby bulb nose
-  const nose = part(G.sphere(1, 14, 10), noseMat, { pos: [0, 11.4, 18.6], scale: [4.5, 4.8, 4.6], outline: 1.075, name: 'taipan_nose' });
+  const nose = part(G.sphere(1, 14, 10), noseMat, { pos: [0, 13.0, 18.6], scale: [4.5, 4.7, 4.6], outline: 1.075, name: 'taipan_nose' });
   head.add(nose);
 
   // slicked dark hair — cap sits high, exposing the forehead, with a neat widow's peak
   const peakGeo = new THREE.ConeGeometry(3.3, 5.4, 5, 1);
   const hairGeos = [
-    xform(new THREE.SphereGeometry(1, 20, 12), { p: [0, 22.8, -4.4], s: [19.0, 6.9, 17.2] }),
-    xform(new THREE.SphereGeometry(1, 16, 10), { p: [0, 17.5, -8.6], s: [18.2, 10.5, 11.2] }),
-    xform(peakGeo, { p: [0, 25.4, 12.4], r: [0, 0.35, Math.PI], s: [1, 1, 0.5] }),
-    xform(new THREE.BoxGeometry(1.7, 6.2, 3.6), { p: [-17.9, 13.6, 4.6] }),
-    xform(new THREE.BoxGeometry(1.7, 6.2, 3.6), { p: [17.9, 13.6, 4.6] }),
+    xform(new THREE.SphereGeometry(1, 20, 12), { p: [0, 23.4, -4.4], s: [19.0, 6.9, 17.2] }),
+    xform(new THREE.SphereGeometry(1, 16, 10), { p: [0, 18.2, -8.6], s: [18.2, 10.5, 11.2] }),
+    xform(peakGeo, { p: [0, 26.0, 12.4], r: [0, 0.35, Math.PI], s: [1, 1, 0.5] }),
+    xform(new THREE.BoxGeometry(1.7, 6.2, 3.6), { p: [-17.9, 14.2, 4.6] }),
+    xform(new THREE.BoxGeometry(1.7, 6.2, 3.6), { p: [17.9, 14.2, 4.6] }),
   ];
   const hair = part(mergeAll(hairGeos), hairMat, { outline: 1.035, name: 'taipan_hair' });
   head.add(hair);
   const hairShine = part(mergeAll([
-    xform(new THREE.SphereGeometry(1, 10, 6), { p: [-5.2, 28.4, 4.4], r: [0, 0, 0.24], s: [6.0, 1.0, 2.2] }),
-    xform(new THREE.SphereGeometry(1, 10, 6), { p: [3.2, 28.9, 4.0], r: [0, 0, -0.12], s: [4.4, 0.9, 1.9] }),
-    xform(new THREE.SphereGeometry(1, 8, 5), { p: [10.2, 26.8, 2.6], r: [0, 0, -0.45], s: [3.2, 0.8, 1.6] }),
+    xform(new THREE.SphereGeometry(1, 10, 6), { p: [-5.2, 29.0, 4.4], r: [0, 0, 0.24], s: [6.0, 1.0, 2.2] }),
+    xform(new THREE.SphereGeometry(1, 10, 6), { p: [3.2, 29.5, 4.0], r: [0, 0, -0.12], s: [4.4, 0.9, 1.9] }),
+    xform(new THREE.SphereGeometry(1, 8, 5), { p: [10.2, 27.4, 2.6], r: [0, 0, -0.45], s: [3.2, 0.8, 1.6] }),
   ]), hairHiMat, { name: 'taipan_hairShine' });
   head.add(hairShine);
 
   // ---- Eyes (grouped so expressions scale/flatten them); big, bright, sly
   const eyeL = new THREE.Group(), eyeR = new THREE.Group();
-  const EYE_X = 7.5, EYE_Y = 16.2, EYE_Z = 15.4;
+  const EYE_X = 7.5, EYE_Y = 16.8, EYE_Z = 15.4;
   eyeL.position.set(-EYE_X, EYE_Y, EYE_Z); eyeR.position.set(EYE_X, EYE_Y, EYE_Z);
   head.add(eyeL, eyeR);
   for (const [grp] of [[eyeL], [eyeR]]) {
@@ -603,8 +603,8 @@ export function createTaipan3D() {
   const lidL = eyeL.userData.lid, lidR = eyeR.userData.lid;
 
   // brows — slim villainous arcs that sit on the forehead, not over the eyes
-  const browL = part(G.box(7.4, 1.5, 1.9), hairMat, { pos: [-7.6, 22.2, 12.8], outline: 1.24, name: 'browL' });
-  const browR = part(G.box(7.4, 1.5, 1.9), hairMat, { pos: [7.6, 22.2, 12.8], outline: 1.24, name: 'browR' });
+  const browL = part(G.box(7.4, 1.5, 1.9), hairMat, { pos: [-7.6, 22.7, 12.8], outline: 1.24, name: 'browL' });
+  const browR = part(G.box(7.4, 1.5, 1.9), hairMat, { pos: [7.6, 22.7, 12.8], outline: 1.24, name: 'browR' });
   head.add(browL, browR);
 
   // ---- Monocle (pops off on hit) + lens glint
@@ -617,11 +617,11 @@ export function createTaipan3D() {
 
   // gold chain + earring (merged, static on head)
   const headGold = part(mergeAll([
-    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-12.6, 12.6, 18.4] }),
-    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-13.8, 10.0, 17.4] }),
-    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-14.8, 7.4, 16.2] }),
-    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-15.5, 4.8, 14.9] }),
-    xform(new THREE.TorusGeometry(2.3, 0.8, 6, 14), { p: [18.8, 4.8, 2.8], r: [0.15, 0.2, 0] }),
+    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-12.6, 13.2, 18.4] }),
+    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-13.8, 10.6, 17.4] }),
+    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-14.8, 8.0, 16.2] }),
+    xform(new THREE.SphereGeometry(1.15, 8, 6), { p: [-15.5, 5.4, 14.9] }),
+    xform(new THREE.TorusGeometry(2.3, 0.8, 6, 14), { p: [18.8, 5.4, 2.8], r: [0.15, 0.2, 0] }),
   ]), goldLightMat, { name: 'taipan_headGold' });
   head.add(headGold);
 
@@ -640,7 +640,7 @@ export function createTaipan3D() {
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     tip.applyQuaternion(q); tip.translate(end.x, end.y, end.z);
     const g = new THREE.Group();
-    g.position.set(2.1 * side, 9.7, 19.7);
+    g.position.set(2.1 * side, 11.0, 19.7);
     g.add(part(mergeAll([tube, tip]), hairMat, { outline: 1.26 }));
     head.add(g);
     return g;
@@ -648,9 +648,9 @@ export function createTaipan3D() {
   const mustR = mustache(1), mustL = mustache(-1);
 
   // ---- Mouths: big toothy tycoon grin decal + open laugh / ouch
-  const mouthSmug = new THREE.Group(); mouthSmug.name = 'taipan_grin'; mouthSmug.position.set(0, 6.6, 18.35); head.add(mouthSmug);
+  const mouthSmug = new THREE.Group(); mouthSmug.name = 'taipan_grin'; mouthSmug.position.set(0, 5.6, 18.35); head.add(mouthSmug);
   mouthSmug.add(part(G.plane(18.6, 9.3), grinMat, { name: 'grinDecal' }));
-  const mouthLaugh = new THREE.Group(); mouthLaugh.position.set(0, 6.3, 17.0); head.add(mouthLaugh);
+  const mouthLaugh = new THREE.Group(); mouthLaugh.position.set(0, 7.6, 17.0); head.add(mouthLaugh);
   const laughCavity = part(G.sphere(1, 16, 11), mouthMat, { pos: [0, 0, 0.8], scale: [8.2, 6.8, 2.4], outline: 1.07 });
   const laughTeeth = part(G.box(11.8, 2.8, 1.6), teethMat, { pos: [0, 4.35, 2.1], outline: 1.05 });
   const laughGold = part(G.box(2.2, 2.2, 1.7), goldLightMat, { pos: [2.8, 3.6, 3.0] });
@@ -659,10 +659,10 @@ export function createTaipan3D() {
   mouthLaugh.visible = false;
 
   // ---- Crown — big gold crown encircling the slicked hair, emerald + ruby jewels, pearl-tipped spikes
-  const crown = new THREE.Group(); crown.name = 'taipan_crown'; crown.position.set(0, 27.0, 0.4); crown.scale.set(1, 1, 0.9); head.add(crown);
+  const crown = new THREE.Group(); crown.name = 'taipan_crown'; crown.position.set(0, 27.6, 0.4); crown.scale.set(1, 1, 0.9); head.add(crown);
   crown.rotation.set(-0.06, 0, -0.10);
   const spikeAngles = [-1.30, -0.62, 0, 0.62, 1.30, Math.PI];
-  const spikeHeights = [5.4, 6.8, 7.6, 6.8, 5.4, 6.0];
+  const spikeHeights = [4.8, 6.2, 7.0, 6.2, 4.8, 5.6];
   const crownGoldGeos = [
     xform(new THREE.CylinderGeometry(14.9, 15.7, 6.2, 20), { p: [0, 3.1, 0] }),
     xform(new THREE.TorusGeometry(15.8, 1.25, 7, 24), { p: [0, 0.3, 0], r: [Math.PI / 2, 0, 0] }),
@@ -692,14 +692,19 @@ export function createTaipan3D() {
   // ENRAGED AURA — emerald & gold flames, ground rings, glow
   // =========================================================================
   const aura = new THREE.Group(); aura.name = 'taipan_aura'; aura.visible = false; group.add(aura);
-  const auraGoldMat = basicMat(0xffc23a, { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const auraGreenMat = basicMat(0x27e0a2, { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const auraGoldMat = basicMat(0xffc02a, { transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const auraGreenMat = basicMat(0x17cf8b, { transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
   const auraRingGoldMat = basicMat(0xffd24a, { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const auraRingGreenMat = basicMat(0x2fe6a6, { transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 
-  function flameGeo() { const g = new THREE.ConeGeometry(1, 1, 6, 1, false); g.translate(0, 0.5, 0); return g; }
-  const auraGoldFlames = new THREE.InstancedMesh(flameGeo(), auraGoldMat, 7); auraGoldFlames.frustumCulled = false; auraGoldFlames.name = 'aura_goldFlames';
-  const auraGreenFlames = new THREE.InstancedMesh(flameGeo(), auraGreenMat, 7); auraGreenFlames.frustumCulled = false; auraGreenFlames.name = 'aura_greenFlames';
+  function flameGeo() {
+    // stylised teardrop flame tongue (unit height, base at y=0, revolved lathe)
+    const prof = [[0.02, 0], [0.44, 0.05], [0.62, 0.19], [0.56, 0.36], [0.42, 0.53], [0.25, 0.72], [0.11, 0.88], [0.0, 1.0]]
+      .map(([r, y]) => new THREE.Vector2(r, y));
+    return new THREE.LatheGeometry(prof, 8);
+  }
+  const auraGoldFlames = new THREE.InstancedMesh(flameGeo(), auraGoldMat, 10); auraGoldFlames.frustumCulled = false; auraGoldFlames.name = 'aura_goldFlames';
+  const auraGreenFlames = new THREE.InstancedMesh(flameGeo(), auraGreenMat, 10); auraGreenFlames.frustumCulled = false; auraGreenFlames.name = 'aura_greenFlames';
   const auraRingGold = new THREE.Mesh(G.torus(46, 1.7, 6, 44), auraRingGoldMat); auraRingGold.rotation.x = -Math.PI / 2; auraRingGold.position.y = 2.3;
   const auraRingGreen = new THREE.Mesh(G.torus(57, 2.0, 6, 48), auraRingGreenMat); auraRingGreen.rotation.x = -Math.PI / 2; auraRingGreen.position.y = 2.0;
   const auraGlowGold = glowSprite(0xffc23a, 190, 0); auraGlowGold.position.set(0, 62, -36);
@@ -727,14 +732,13 @@ export function createTaipan3D() {
   const cur = { ...BASE_POSE };
   const tgt = { ...BASE_POSE };
   let rageAmt = 0;
-  const _t = new THREE.Vector3();
   const _v = new THREE.Vector3();
   const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _p3 = new THREE.Vector3(), _p4 = new THREE.Vector3();
   const _gLead = new THREE.Vector3(), _gSupport = new THREE.Vector3(), _gFree = new THREE.Vector3();
   const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
   const _dummy = new THREE.Object3D(); _dummy.rotation.order = 'YXZ';
   const _wp = new THREE.Vector3();
-  const COL_IRIS = new THREE.Color(0x2b1a12), COL_IRIS_RAGE = new THREE.Color(0xffcf3a);
+  const COL_IRIS = new THREE.Color(0x2b1a12), COL_IRIS_RAGE = new THREE.Color(0xffb41e);
 
   function buildPose(t, anim, k, kind, time, rage) {
     Object.assign(t, BASE_POSE);
@@ -749,8 +753,8 @@ export function createTaipan3D() {
       t.legLx = -sw * 0.52; t.legRx = sw * 0.52; t.legLz = -0.08; t.legRz = 0.08;
       t.upperRx = 0.06 + 0.02 * sin(ph * 2); t.upperRy = sw * 0.09; t.upperRz = -sw * 0.055;
       t.headRx = 0.03 * sin(ph * 2 + 0.6); t.headRy = -0.12 - sw * 0.04; t.headRz = 0.05 - sw * 0.055;
-      t.cpx = -3 + sw * 3.2; t.cpy = 84 + Math.abs(sw) * 2.6; t.cpz = 12 + cw * 1.2;
-      t.crx = -0.21 + 0.03 * sin(ph * 2); t.cry = 1.06 + sw * 0.05; t.crz = -0.10 + sw * 0.055;
+      t.cpx = -5 + sw * 3.2; t.cpy = 86 + Math.abs(sw) * 2.6; t.cpz = 14 + cw * 1.2;
+      t.crx = -0.21 + 0.03 * sin(ph * 2); t.cry = 1.02 + sw * 0.05; t.crz = 0.28 + sw * 0.055;
       t.capeSpread = 0.16 + 0.06 * sin(ph * 2); t.mustPerk = 0.2 + 0.06 * sin(ph * 2);
       t.brim = 0.14;
       if (rage) { t.charge = 0.25; t.eyeOpen = 1.0; t.browAngry = 0.95; t.browRaise = -0.1; t.lidY = 3.4; t.brim = 0.3; t.capeSpread = 0.34; t.mouthOpen = 0.12; t.mustPerk = 0.3; t.glint = Math.max(t.glint, 0.6 + 0.25 * sin(time * 4)); }
@@ -759,10 +763,10 @@ export function createTaipan3D() {
       const overhead = kind === 'slam' || kind === 'rain' || kind === 'goldRain' || kind === 'cast';
       if (overhead) {
         const isSlam = kind === 'slam';
-        const ox = 16, oy = isSlam ? 126 : 128, oz = isSlam ? 2 : 6;
-        const orx = isSlam ? -0.50 : -0.58, ory = isSlam ? 0.52 : 0.30, orz = isSlam ? -0.05 : -0.04;
-        t.cpx = lerp(-3, ox, w); t.cpy = lerp(84, oy, w); t.cpz = lerp(12, oz, w);
-        t.crx = lerp(-0.20, orx, w); t.cry = lerp(1.06, ory, w); t.crz = lerp(-0.10, orz, w);
+        const ox = isSlam ? 12 : 14, oy = isSlam ? 126 : 125, oz = isSlam ? 2 : 6;
+        const orx = isSlam ? -0.50 : -0.52, ory = isSlam ? 0.45 : 0.28, orz = isSlam ? 0.86 : 0.95;
+        t.cpx = lerp(-5, ox, w); t.cpy = lerp(86, oy, w); t.cpz = lerp(14, oz, w);
+        t.crx = lerp(-0.20, orx, w); t.cry = lerp(1.02, ory, w); t.crz = lerp(0.28, orz, w);
         t.upperRx = lerp(0.04, -0.12, w); t.upperRy = lerp(0, isSlam ? -0.08 : 0.04, w);
         t.rigY = 1.6 * w + 0.5 * sin(time * 14) * w; t.rigX = sin(time * 2.0) * 1.2;
         t.headRx = lerp(-0.02, isSlam ? -0.14 : -0.28, w); t.headRy = lerp(-0.14, isSlam ? 0.02 : 0.06, w); t.headRz = lerp(0.05, isSlam ? -0.02 : 0.03, w);
@@ -775,8 +779,8 @@ export function createTaipan3D() {
         t.capeSpread = 0.45 * w; t.glint = Math.max(t.glint, 0.5 * w + 0.25 * w * sin(time * 9));
       } else {
         const tremble = sin(time * 36) * w;
-        t.cpx = lerp(-3, -2, w) + tremble * 0.7; t.cpy = lerp(84, 88, w) + sin(time * 32) * 0.4 * w; t.cpz = lerp(12, 12, w);
-        t.crx = lerp(-0.20, -0.12, w) + sin(time * 31) * 0.008 * w; t.cry = lerp(1.06, 0.12, w); t.crz = lerp(-0.10, 0.0, w);
+        t.cpx = lerp(-5, -2, w) + tremble * 0.7; t.cpy = lerp(86, 88, w) + sin(time * 32) * 0.4 * w; t.cpz = lerp(14, 12, w);
+        t.crx = lerp(-0.20, -0.12, w) + sin(time * 31) * 0.008 * w; t.cry = lerp(1.02, 0.12, w); t.crz = lerp(0.28, 0.0, w);
         t.rigY = -1.2 * w + sin(time * 34) * 0.4 * w; t.rigX = sin(time * 1.5) * 0.8 * (1 - w);
         t.legLx = -0.18 * w; t.legRx = 0.20 * w; t.legLz = -0.04 - 0.06 * w; t.legRz = 0.04 + 0.06 * w;
         t.upperRx = 0.04 + 0.08 * w; t.upperRy = -0.08 * w; t.upperRz = -0.02 * w;
@@ -798,14 +802,14 @@ export function createTaipan3D() {
         t.headRx = -0.05 - 0.10 * rec; t.headRy = -0.10; t.headRz = 0.03 + 0.03 * rec;
         t.legLx = -0.18; t.legRx = 0.20; t.legLz = -0.10; t.legRz = 0.10;
         t.charge = Math.max(0, 0.85 - k * 2.4) * 0.65; t.brim = 0.68 + 0.35 * Math.min(1, flashEnv + rec * 0.4);
-        t.flash = clamp(flashEnv * (kind === 'cannon' ? 1.28 : 1.0) * Math.min(1.15, power), 0, 1.35);
+        t.flash = clamp(flashEnv * (kind === 'cannon' ? 1.22 : 1.0), 0, 1.0);
         t.browAngry = 1.1; t.browRaise = -0.6; t.eyeOpen = 1.0 - 0.14 * rec; t.lidY = 4.3; t.pupil = 0.9;
         t.mouthOpen = 0.55 + 0.25 * Math.min(1, rec); t.mustPerk = 0.55 + 0.2 * rec;
         t.capeSpread = 0.25 + 0.4 * rec; t.glint = Math.max(t.glint, 0.7 * Math.min(1, flashEnv + 0.2));
       } else if (kind === 'slam') {
         const down = k < 0.26 ? Math.pow(clamp(k / 0.26, 0, 1), 2.0) : k < 0.64 ? 1 : 1 - easeInOut(clamp((k - 0.64) / 0.36, 0, 1));
-        t.cpx = lerp(16, 10, down); t.cpy = lerp(126, 86, down); t.cpz = lerp(2, 16, down);
-        t.crx = lerp(-0.50, 0.48, down); t.cry = lerp(0.52, 0.18, down); t.crz = lerp(-0.05, 0.03, down);
+        t.cpx = lerp(12, 10, down); t.cpy = lerp(126, 86, down); t.cpz = lerp(2, 16, down);
+        t.crx = lerp(-0.50, 0.48, down); t.cry = lerp(0.45, 0.18, down); t.crz = lerp(0.86, 0.03, down);
         t.rigY = lerp(1.6, -6.0, down); t.rigX = sin(time * 2.1) * 1.0 * (1 - clamp(down, 0, 1));
         t.upperRx = lerp(-0.12, 0.26, down); t.upperRy = lerp(-0.08, 0.02, down); t.upperRz = 0.02 * down;
         t.headRx = lerp(-0.14, 0.05, down); t.headRy = lerp(0.02, -0.10, down); t.headRz = lerp(-0.02, 0.06, down);
@@ -829,8 +833,8 @@ export function createTaipan3D() {
       } else if (kind === 'rain' || kind === 'goldRain' || kind === 'cast') {
         const raise = k < 0.18 ? easeOutCubic(k / 0.18) : k < 0.80 ? 1 : 1 - easeInOut(clamp((k - 0.80) / 0.20, 0, 1));
         const r = raise;
-        t.cpx = lerp(-3, 16, r); t.cpy = lerp(84, 128, r); t.cpz = lerp(12, 6, r);
-        t.crx = lerp(-0.20, -0.58, r); t.cry = lerp(1.06, 0.30, r); t.crz = lerp(-0.10, -0.04, r);
+        t.cpx = lerp(-5, 14, r); t.cpy = lerp(86, 125, r); t.cpz = lerp(14, 6, r);
+        t.crx = lerp(-0.20, -0.52, r); t.cry = lerp(1.02, 0.28, r); t.crz = lerp(0.28, 0.95, r);
         t.rigY = 1.5 * r + sin(time * 9) * 0.7 * r; t.rigX = sin(time * 2.2) * 1.7 + sin(time * 7.5) * 0.6 * r; t.rigRoll = sin(time * 6.3) * 0.012 * r;
         t.upperRx = 0.04 - 0.16 * r + sin(time * 8.5) * 0.015 * r; t.upperRy = 0.04 * r * sin(time * 1.9); t.upperRz = sin(time * 6.8) * 0.015 * r;
         t.headRx = -0.02 - 0.28 * r + sin(time * 8.5) * 0.02 * r; t.headRy = -0.14 + 0.12 * r; t.headRz = 0.05 + 0.04 * sin(time * 3.1) * r;
@@ -852,7 +856,7 @@ export function createTaipan3D() {
         t.legLx = -0.10; t.legRx = 0.14; t.legLz = -0.09; t.legRz = 0.09;
         t.upperRx = 0.10 + 0.025 * c2; t.upperRy = -0.18 + 0.05 * c; t.upperRz = -0.03;
         t.headRx = -0.06 + 0.04 * c2; t.headRy = 0.08 + 0.05 * c; t.headRz = 0.04;
-        t.lfree = 1; t.lhx = -15 + c * 7; t.lhy = 111 + c2 * 5.5; t.lhz = 42 + c2 * 4;
+        t.lfree = 1; t.lhx = -30 + c * 6; t.lhy = 96 + c2 * 5; t.lhz = 50 + c2 * 4;
         t.charge = 0.18 + 0.06 * sin(time * 6); t.brim = 0.22; t.capeSpread = 0.38 + 0.06 * c;
         t.browAngry = 1.0; t.browRaise = 0.1; t.eyeOpen = 0.98; t.lidY = 3.6; t.pupil = 0.95; t.lookX = -0.35; t.lookY = 0.05;
         t.mouthOpen = 0.62 + 0.18 * c2; t.mustPerk = 0.45 + 0.1 * c; t.glint = Math.max(t.glint, 0.6);
@@ -866,8 +870,8 @@ export function createTaipan3D() {
       t.legLx = -0.08; t.legRx = 0.10; t.legLz = -0.13; t.legRz = 0.13;
       t.upperRx = -0.15 + 0.035 * laugh; t.upperRy = -0.10; t.upperRz = 0.02 * sin(time * 6.4 + 0.4);
       t.headRx = -0.26 + 0.085 * laugh; t.headRy = -0.06; t.headRz = 0.06 * sin(time * 3.2);
-      t.cpx = 35 + 0.8 * sin(time * 6.4); t.cpy = 84 + bounce * 1.8; t.cpz = 10;
-      t.crx = -0.95 + 0.025 * laugh; t.cry = 0.12; t.crz = -0.10 + 0.02 * sin(time * 6.4);
+      t.cpx = 44 + 0.8 * sin(time * 6.4); t.cpy = 82 + bounce * 1.8; t.cpz = 10;
+      t.crx = -0.88 + 0.03 * laugh; t.cry = 0.20; t.crz = 0.62 + 0.025 * sin(time * 6.4);
       t.lfree = 1; t.lhx = -13 + 0.8 * laugh; t.lhy = 82 + bounce * 2.2; t.lhz = 37 + 0.6 * laugh;
       t.brim = 0.22 + 0.05 * bounce; t.capeSpread = 0.7 + 0.14 * sin(time * 3.2);
       t.browAngry = rage ? 1.0 : -0.2; t.browRaise = rage ? 0.2 : 1.2;
@@ -882,7 +886,7 @@ export function createTaipan3D() {
       t.legLx = 0.10 * ev; t.legRx = -0.06 * ev; t.legLz = -0.04 - 0.05 * ev; t.legRz = 0.04 + 0.04 * ev;
       t.upperRx = 0.04 - 0.20 * ev; t.upperRy = 0.10 * ev; t.upperRz = 0.09 * ev;
       t.headRx = -0.02 - 0.22 * ev; t.headRy = -0.14 + 0.14 * ev; t.headRz = 0.055 + 0.18 * ev;
-      t.cpx = -3 - 4 * ev; t.cpy = 84 + 4.5 * ev; t.cpz = 12 - 4.5 * ev; t.crx = -0.20 - 0.25 * ev; t.cry = 1.06 + 0.08 * ev; t.crz = -0.10 + 0.22 * ev;
+      t.cpx = -5 - 4 * ev; t.cpy = 86 + 4.5 * ev; t.cpz = 14 - 4.5 * ev; t.crx = -0.20 - 0.25 * ev; t.cry = 1.02 + 0.08 * ev; t.crz = 0.28 + 0.22 * ev;
       t.lfree = clamp(ev * 1.6, 0, 1); t.lhx = -58; t.lhy = 108; t.lhz = 22;
       t.brim = 0.2 + 0.25 * ev; t.charge = 0.1; t.capeSpread = 0.25 * ev;
       t.browAngry = -0.6; t.browRaise = 1.2 * ev; t.eyeOpen = 1 - 0.55 * ev; t.lidY = 4.2; t.pupil = 0.72; t.lookX = 0.1; t.lookY = 0.2; t.monoPop = clamp(ev * 1.15, 0, 1);
@@ -897,7 +901,7 @@ export function createTaipan3D() {
       t.lfree = 1; t.lhx = -44 + sw * 5; t.lhy = 76 + Math.cos(ph) * 4; t.lhz = 24;
       t.charge = 0.05; t.brim = 0.10; t.capeSpread = 0.12;
       t.browAngry = -0.35; t.browRaise = 0.8; t.eyeOpen = 1.04; t.lidY = 4.4; t.pupil = 0.62; t.eyeWobble = 1;
-      t.mouthOpen = 0.7; t.mouthOuch = 1; t.mustPerk = -0.4; t.stars = 1; t.glint = 0.15;
+      t.mouthOpen = 0.86; t.mouthOuch = 0.22; t.mustPerk = -0.4; t.stars = 1; t.glint = 0.15;
     } else if (anim === 'spawn') {
       const kk = clamp(k, 0, 1);
       const rise = easeOutCubic(clamp(kk / 0.78, 0, 1)), cr = 1 - rise;
@@ -905,7 +909,7 @@ export function createTaipan3D() {
       t.legLx = -0.18 * cr; t.legRx = 0.18 * cr; t.legLz = -0.04 - 0.26 * cr; t.legRz = 0.04 + 0.26 * cr;
       t.upperRx = 0.04 + 0.26 * cr; t.upperRy = -0.05 * cr;
       t.headRx = -0.02 + 0.20 * cr; t.headRy = -0.14 + 0.07 * cr; t.headRz = 0.055 - 0.03 * cr;
-      t.cpx = -3 + 4 * cr; t.cpy = 84 - 12 * cr; t.cpz = 12 + 4 * cr; t.crx = -0.20 - 0.04 * cr; t.cry = 1.06; t.crz = -0.10;
+      t.cpx = -5 + 4 * cr; t.cpy = 86 - 12 * cr; t.cpz = 14 + 4 * cr; t.crx = -0.20 - 0.04 * cr; t.cry = 1.02; t.crz = 0.28;
       t.lfree = clamp(cr * 1.5, 0, 1); t.lhx = -42; t.lhy = 56; t.lhz = 34;
       t.brim = 0.14;
       const s = clamp(kk / 0.46, 0, 1);
@@ -920,8 +924,8 @@ export function createTaipan3D() {
       t.rigY = 1.0 * s; t.rigX = 1.9 * sw; t.rigRoll = 0.018 * sw2;
       t.upperRx = 0.04 + 0.015 * s; t.upperRy = 0.035 * sw; t.upperRz = 0.02 * sw2;
       t.headRx = -0.02 + 0.025 * sin(time * 2.15 + 0.6); t.headRy = -0.15 + 0.09 * sin(time * 0.92); t.headRz = 0.055 + 0.035 * sin(time * 1.3);
-      t.cpx = -3 + 1.0 * sw; t.cpy = 84 + 1.2 * s; t.cpz = 12 + 0.5 * sw;
-      t.crx = -0.20 + 0.022 * sin(time * 1.8); t.cry = 1.06 + 0.03 * sin(time * 1.1); t.crz = -0.10 + 0.03 * sin(time * 1.6);
+      t.cpx = -5 + 1.0 * sw; t.cpy = 86 + 1.2 * s; t.cpz = 14 + 0.5 * sw;
+      t.crx = -0.20 + 0.022 * sin(time * 1.8); t.cry = 1.02 + 0.03 * sin(time * 1.1); t.crz = 0.28 + 0.03 * sin(time * 1.6);
       t.capeSpread = 0.06 + 0.04 * sin(time * 0.9); t.mustPerk = 0.16 + 0.05 * sin(time * 1.7); t.brim = 0.12 + 0.03 * sin(time * 1.8);
       if (rage) {
         t.eyeOpen = 1.02; t.lidY = 3.5; t.browAngry = 0.95; t.browRaise = -0.15;
@@ -963,16 +967,16 @@ export function createTaipan3D() {
   }
 
   function updateFlames(mesh, off, time) {
-    const n = 7;
+    const n = 10;
     for (let i = 0; i < n; i++) {
-      const a = i / n * TAU + off;
-      const phase = i * 1.73 + off * 3.1;
-      const front = Math.cos(a);
-      const baseH = 30 + 11 * Math.sin(i * 2.1 + off * 4) - (front > 0.25 ? 10 : 0);
-      const h = Math.max(8, baseH * (0.82 + 0.22 * Math.sin(time * 6.5 + phase)));
-      const w = (8.6 + 2.2 * Math.sin(i * 1.3 + off)) * (0.88 + 0.12 * Math.sin(time * 5.2 + phase));
-      _dummy.position.set(Math.sin(a) * 48, 1.5 + 2.0 * Math.sin(time * 7.1 + phase), Math.cos(a) * 29 + 2);
-      _dummy.rotation.set(Math.sin(time * 4 + phase) * 0.16, a, -Math.sin(a) * 0.20 + Math.sin(time * 5 + phase) * 0.12);
+      const a = (i + 0.5) / n * TAU + off;
+      const phase = i * 1.73 + off * 11.3;
+      const backness = Math.pow(0.5 - 0.5 * Math.cos(a), 0.8);   // 0 at front, 1 behind the tycoon
+      const baseH = 20 + 56 * backness + 8 * Math.sin(i * 2.3 + off * 5.0);
+      const h = Math.max(12, baseH * (0.82 + 0.22 * Math.sin(time * 6.5 + phase)));
+      const w = (8.8 + 2.4 * Math.sin(i * 1.3 + off * 3)) * (0.88 + 0.12 * Math.sin(time * 5.2 + phase)) * (0.8 + 0.2 * backness);
+      _dummy.position.set(Math.sin(a) * 51, 1.5 + 2.2 * Math.sin(time * 7.1 + phase), Math.cos(a) * 26 - 8);
+      _dummy.rotation.set(Math.sin(time * 4 + phase) * 0.16 - 0.10, a, -Math.sin(a) * 0.42 + Math.sin(time * 5 + phase) * 0.14);
       _dummy.scale.set(w, h, w);
       _dummy.updateMatrix();
       mesh.setMatrixAt(i, _dummy.matrix);
@@ -1037,15 +1041,15 @@ export function createTaipan3D() {
     lidL.position.y = cur.lidY; lidR.position.y = cur.lidY;
     lidL.visible = lidR.visible = eo > 0.3 && cur.lidY < 4.15;
     irisMat.color.lerpColors(COL_IRIS, COL_IRIS_RAGE, clamp(rageAmt, 0, 1));
-    irisMat.emissiveIntensity = 0.08 + rageAmt * 3.4;
-    const egOp = rageAmt * 0.56 * clamp(eo * 1.15, 0, 1);
+    irisMat.emissiveIntensity = 0.08 + rageAmt * 2.3;
+    const egOp = rageAmt * 0.40 * clamp(eo * 1.15, 0, 1);
     eyeGlowL.material.opacity = egOp; eyeGlowR.material.opacity = egOp;
-    const egS = 15 + 3 * Math.sin(T * 5.5);
+    const egS = 12.5 + 2.5 * Math.sin(T * 5.5);
     eyeGlowL.scale.set(egS, egS, 1); eyeGlowR.scale.set(egS, egS, 1);
 
     const brTilt = cur.browAngry >= 0 ? 0.14 + cur.browAngry * 0.32 : 0.14 + cur.browAngry * 0.45;
-    browL.position.set(-7.6, 22.2 + cur.browRaise * 1.4, 12.9);
-    browR.position.set(7.6, 22.2 + cur.browRaise * 1.4, 12.9);
+    browL.position.set(-7.6, 22.7 + cur.browRaise * 1.4, 12.9);
+    browR.position.set(7.6, 22.7 + cur.browRaise * 1.4, 12.9);
     browL.rotation.z = -brTilt; browR.rotation.z = brTilt;
 
     // monocle pop + glint
@@ -1064,7 +1068,7 @@ export function createTaipan3D() {
     mouthLaugh.visible = li > 0.02;
     if (mouthLaugh.visible) {
       mouthLaugh.scale.set(lerp(1, 0.62, ouch) * (0.65 + 0.35 * li), lerp(1, 0.80, ouch) * (0.7 + 0.3 * li), 1);
-      mouthLaugh.position.y = 6.3 + lerp(0, -0.5, ouch);
+      mouthLaugh.position.y = 7.6 + lerp(0, -0.5, ouch);
       laughTeeth.visible = ouch < 0.5; laughGold.visible = ouch < 0.5;
     }
 
@@ -1114,9 +1118,9 @@ export function createTaipan3D() {
     }
     flashGold.visible = flashGreen.visible = fl > 0.03;
     if (fl > 0.03) {
-      const f1 = 32 + 105 * fl; flashGold.scale.set(f1, f1, 1);
-      const f2 = 22 + 62 * fl; flashGreen.scale.set(f2, f2, 1);
-      flashGold.material.opacity = Math.min(1, fl); flashGreen.material.opacity = Math.min(1, fl * 0.85);
+      const f1 = 24 + 62 * fl; flashGold.scale.set(f1, f1, 1);
+      const f2 = 16 + 38 * fl; flashGreen.scale.set(f2, f2, 1);
+      flashGold.material.opacity = Math.min(0.95, fl * 0.95); flashGreen.material.opacity = Math.min(0.78, fl * 0.72);
       flashGold.material.rotation = T * 0.8; flashGreen.material.rotation = -T * 1.1 + 0.7;
     }
     boreMat.emissiveIntensity = 1.8 * Math.min(chg, 1.3) + 3.2 * fl;
@@ -1129,16 +1133,16 @@ export function createTaipan3D() {
     if (rageAmt > 0.012) {
       aura.visible = true;
       aura.scale.setScalar(0.84 + 0.16 * rageAmt);
-      auraGoldMat.opacity = 0.80 * rageAmt; auraGreenMat.opacity = 0.74 * rageAmt;
-      auraRingGoldMat.opacity = 0.85 * rageAmt; auraRingGreenMat.opacity = 0.62 * rageAmt;
-      auraGlowGold.material.opacity = 0.30 * rageAmt; auraGlowGreen.material.opacity = 0.34 * rageAmt;
+      auraGoldMat.opacity = 0.90 * rageAmt; auraGreenMat.opacity = 0.80 * rageAmt;
+      auraRingGoldMat.opacity = 0.9 * rageAmt; auraRingGreenMat.opacity = 0.68 * rageAmt;
+      auraGlowGold.material.opacity = 0.18 * rageAmt; auraGlowGreen.material.opacity = 0.22 * rageAmt;
       auraRingGold.rotation.z = T * 0.7; auraRingGreen.rotation.z = -T * 0.5;
       const rp = 1 + 0.045 * Math.sin(T * 5.0);
       auraRingGold.scale.setScalar(rp); auraRingGreen.scale.setScalar(1 + 0.05 * Math.sin(T * 4.2 + 1));
       const gs = (190 + 14 * Math.sin(T * 3.1)) * (0.85 + 0.15 * rageAmt); auraGlowGold.scale.set(gs, gs, 1);
       const ge = (210 + 16 * Math.sin(T * 2.7 + 1)) * (0.85 + 0.15 * rageAmt); auraGlowGreen.scale.set(ge, ge, 1);
       updateFlames(auraGoldFlames, 0.0, T);
-      updateFlames(auraGreenFlames, Math.PI / 7, T);
+      updateFlames(auraGreenFlames, Math.PI / 10, T);
     } else aura.visible = false;
 
     // ---- impact shock ring + dazed stars (need muzzle position in group-local space)

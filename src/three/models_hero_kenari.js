@@ -1599,7 +1599,6 @@ export function createKenari3D() {
   let initialized = false;
   let curFaceOuch = 0;
   let curSpinFlag = 0;
-  const curRHand = new THREE.Vector3(-12.5, 58.5, 9.0);
 
   // scratch
   const S = {
