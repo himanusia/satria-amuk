@@ -31,6 +31,12 @@ page.on('requestfailed', (r) => failed.push(r.url() + ' :: ' + (r.failure() && r
 try {
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+  // Warm-up reload: Vite may discover the addons dependency on first hit and do a full reload
+  // (aborting in-flight module requests). Record a clean second load for error assertions.
+  await sleep(650);
+  failed.length = 0; errors.length = 0;
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
   await sleep(250);
 
   // ---- API surface + props
@@ -160,9 +166,10 @@ try {
   });
   check('dispose() safe (idempotent)', disp.ok, disp.msg || '');
 
+  await sleep(150);
+  if (failed.length) errors.push('failed requests: ' + failed.join(', '));
   console.log('CHECKS:', checks.map((c) => `${c.ok ? 'PASS' : 'FAIL'} ${c.name}`).join('\n  '));
-  if (failed.length) console.log('FAILED REQUESTS:', failed);
-  if (errors.length) console.log('ERRORS:\n' + errors.join('\n')); else console.log('No console/page errors.');
+  if (errors.length) console.log('ERRORS:\n' + errors.join('\n')); else console.log('No console/page errors. No failed requests.');
   fs.writeFileSync(path.join(OUT, '3d_taipan_report.json'), JSON.stringify({ api, checks, diagnostics: Object.fromEntries(Object.entries(diagnostics).map(([k, v]) => [k, { bbox: v.bbox, muzzleWorld: v.muzzleWorld, auraVisible: v.auraVisible, shockVisible: v.shockVisible, shockScale: v.shockScale }])), stress, errors }, null, 2));
 } catch (err) {
   errors.push('HARNESS: ' + (err && err.stack || err));

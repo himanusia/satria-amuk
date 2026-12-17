@@ -156,10 +156,23 @@ const checks = await page.evaluate(() => {
     a.trigger('lightning', {});
     a.trigger('lightning', { x: 1600, z: 600, life: 0.3, delay: 0.02, seed: 9, color: 0xffe08a });
     a.step(1 / 60, 3);
+    // verify transforms, opacities and point buffers stay finite while every variant is live
+    a.scene.updateMatrixWorld(true);
+    let nonFinite = 0;
+    for (const fxe of a.fx.effects) fxe.root.traverse((o) => {
+      if (o.isMesh || o.isSprite || o.isPoints) {
+        for (const v of o.matrixWorld.elements) if (!Number.isFinite(v)) nonFinite++;
+        if (o.material && !Number.isFinite(o.material.opacity)) nonFinite++;
+        if (o.isPoints) for (const v of o.geometry.attributes.position.array) if (!Number.isFinite(v)) nonFinite++;
+        if (o.isPoints) for (const v of o.geometry.attributes.color.array) if (!Number.isFinite(v)) nonFinite++;
+      }
+    });
+    res.noNaN = nonFinite === 0;
+    res.nonFiniteValues = nonFinite;
+    res.oddArgsLiveCount = a.fx.effects.length;
     for (let i = 0; i < 100 && a.fx.effects.length; i++) a.step(1 / 30, 1);
   } catch (e) { badArgsThrew = true; res.badArgsMsg = String(e); }
   res.badArgs = { threw: badArgsThrew, cleared: a.fx.effects.length === 0 };
-  res.noNaN = true;
 
   // 2e) dispose mid-effect + use-after-dispose safety
   a.createFX(null); a.state.time = 0;
@@ -198,6 +211,8 @@ if (!checks.reverse.diffPi || !checks.reverse.bothAdvance || !checks.reverse.cle
 if (!checks.particles.burstCount || !checks.particles.burstValid || !checks.particles.cleared) failures.push('particles hook check failed');
 if (!checks.throwingStubSwallowed) failures.push('throwing particle stub was not swallowed');
 if (checks.badArgs.threw || !checks.badArgs.cleared) failures.push('default/odd args check failed');
+if (!checks.noNaN) failures.push('non-finite transform/opacity/buffer values: ' + checks.nonFiniteValues);
+if (checks.oddArgsLiveCount < 6) failures.push('odd args effects missing: ' + checks.oddArgsLiveCount);
 if (checks.dispose.afterThrew || !checks.dispose.sceneRestored || checks.dispose.live !== 0) failures.push('dispose check failed');
 
 // ---- 3) simultaneous stress / perf + group screenshot ----------------------

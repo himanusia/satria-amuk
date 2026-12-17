@@ -92,7 +92,7 @@ try {
     { name: 'swipe', label: 'SWIPE', spec: { preset: 'swipe', anim: 'attack', attackKind: 'swipe', animT: 0.51, time: 1.0, frames: 30 } },
     { name: 'slam', label: 'SLAM', spec: { preset: 'slam', anim: 'attack', attackKind: 'slam', animT: 0.54, time: 1.0, frames: 30 } },
     { name: 'charge', label: 'CHARGE', spec: { preset: 'charge', anim: 'attack', attackKind: 'charge', animT: 0.3, time: 0.14, cam: 'tight', frames: 42 } },
-    { name: 'sweep', label: 'SWEEP', spec: { preset: 'sweep', anim: 'attack', attackKind: 'sweep', animT: 0.25, time: 1.0, frames: 28 } },
+    { name: 'sweep', label: 'SWEEP', spec: { preset: 'sweep', anim: 'attack', attackKind: 'sweep', animT: 0.64, time: 1.0, frames: 28 } },
     { name: 'roar', label: 'ROAR', spec: { preset: 'roar', anim: 'roar', animT: 0.45, time: 1.0, frames: 44 } },
     { name: 'enraged_idle', label: 'ENRAGED IDLE', spec: { preset: 'enraged', anim: 'idle', time: 6.2, enraged: true, cam: 'tight', frames: 76 } },
     { name: 'stagger', label: 'STAGGER', spec: { preset: 'stagger', anim: 'stagger', animT: 0.5, time: 0.8, frames: 44 } },
@@ -127,6 +127,36 @@ try {
 
   // reset to idle for final beauty state
   await page.evaluate(() => window.__studio.apply({ preset: 'idle', anim: 'idle', time: 1.25, frames: 50, label: 'IDLE' }));
+
+  // ---- live (non-shot) page: controls, transitions, orbit of states all stay error-free ----
+  const live = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const liveConsole = [], livePage = [];
+  live.on('console', (m) => { if (m.type() === 'error') liveConsole.push(m.text()); });
+  live.on('pageerror', (err) => livePage.push(String(err)));
+  await live.goto(`${base}/tests/3d_preman_preview.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await live.waitForFunction(() => window.__studio && window.__studio.ready, null, { timeout: 30000 });
+  await live.waitForTimeout(500);
+  const liveInfo = await live.evaluate(async () => {
+    const out = { clicked: [], liveMoved: false, posesAdded: 0 };
+    const btns = [...document.querySelectorAll('.controls button')];
+    out.posesAdded = btns.length;
+    for (const b of [btns[0], btns[1], btns[2], btns[3], btns[4]]) {
+      if (!b) continue;
+      b.click();
+      await new Promise((r) => setTimeout(r, 240));
+      out.clicked.push(b.dataset.preset);
+    }
+    const d = window.__studio.debug();
+    out.liveMoved = d.box.max[1] > 150;
+    out.liveState = { anim: d.anim, kind: d.attackKind, animT: d.animT, enraged: d.enraged, groupPos: d.groupPos, groupRotY: d.groupRotY };
+    return out;
+  });
+  REPORT.probes.live = { info: liveInfo, consoleErrors: liveConsole.slice(), pageErrors: livePage.slice() };
+  check(liveInfo.posesAdded >= 10, 'live page controls missing');
+  check(liveConsole.length === 0, 'live console errors: ' + liveConsole.join(' | '));
+  check(livePage.length === 0, 'live page errors: ' + livePage.join(' | '));
+  check(!liveInfo.liveState || (liveInfo.liveState.groupPos.every((v) => v === 0) && liveInfo.liveState.groupRotY === 0), 'live update moved rig.group');
+  await live.close();
 } catch (err) {
   fails.push('exception: ' + (err && err.stack || err));
   REPORT.fatal = String(err && err.stack || err);

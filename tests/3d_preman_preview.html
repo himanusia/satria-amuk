@@ -76,6 +76,7 @@ const camera = new THREE.PerspectiveCamera(34, 1, 1, 3000);
 const CAMS = {
   tight: { pos: [156, 127, 294], target: [0, 82, 2], fov: 34 },
   wide: { pos: [190, 150, 363], target: [0, 88, 4], fov: 36 },
+  sweep: { pos: [200, 150, 384], target: [20, 87, 4], fov: 36 },
 };
 let camMode = 'tight';
 function setCam(mode) {
@@ -346,7 +347,7 @@ function addCrate(x, y, z, s, ry) {
 }
 addCrate(-156, 0, -74, 68, 0.28);
 addCrate(-162, 58.5, -72, 46, -0.2);
-addCrate(152, 0, -92, 60, -0.32);
+addCrate(178, 0, -108, 58, -0.32);
 // barrel on the right
 {
   const b = new THREE.Group();
@@ -356,7 +357,7 @@ addCrate(152, 0, -92, 60, -0.32);
     const hoop = new THREE.Mesh(new THREE.TorusGeometry(29.6, 2.2, 6, 20), new THREE.MeshStandardMaterial({ color: 0x2b1b15, roughness: 0.6 }));
     hoop.rotation.x = Math.PI / 2; hoop.position.y = yy; b.add(hoop);
   }
-  b.position.set(186, 32, -128); b.rotation.y = 0.4; scene.add(b);
+  b.position.set(198, 32, -142); b.rotation.y = 0.4; scene.add(b);
 }
 
 // hanging paper lanterns
@@ -480,7 +481,7 @@ const PRESETS = {
   swipe: { label: 'SWIPE', anim: 'attack', attackKind: 'swipe', animT: 0.51, time: 1.0, loop: 1.15, cam: 'wide' },
   slam: { label: 'SLAM', anim: 'attack', attackKind: 'slam', animT: 0.53, time: 1.0, loop: 1.2, cam: 'wide' },
   charge: { label: 'CHARGE', anim: 'attack', attackKind: 'charge', animT: 0.3, time: 0.14, continuous: true, liveKind: 'charge', cam: 'tight' },
-  sweep: { label: 'SWEEP', anim: 'attack', attackKind: 'sweep', animT: 0.25, time: 1.0, loop: 1.1, cam: 'wide' },
+  sweep: { label: 'SWEEP', anim: 'attack', attackKind: 'sweep', animT: 0.64, time: 1.0, loop: 1.15, cam: 'sweep' },
   roar: { label: 'ROAR', anim: 'roar', animT: 0.5, time: 1.0, loop: 1.55, cam: 'wide' },
   cast: { label: 'CAST', anim: 'cast', animT: 0.5, time: 1.0, continuous: true, cam: 'wide' },
   hit: { label: 'HIT', anim: 'hit', animT: 0.22, time: 0.33, loop: 0.85, cam: 'tight' },
