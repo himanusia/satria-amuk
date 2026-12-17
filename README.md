@@ -151,7 +151,12 @@ Aset katalog dan metadata di `public/`:
 
 ## Testing
 
-Tes berjalan dengan Playwright headless (Chromium di cache lokal, lihat `tests/browser.mjs`); harness `3d_*_test.mjs` menyalakan server Vite sendiri bila belum ada, dan hasil screenshot masuk ke `tests/out/`.
+Tes berjalan dengan Playwright headless memakai Chromium bawaan Playwright (lihat `tests/browser.mjs`; `PLAYWRIGHT_CHROMIUM_EXECUTABLE` bisa dipakai untuk override path Chromium). Harness `3d_*_test.mjs` menyalakan server Vite sendiri bila belum ada, dan hasil screenshot masuk ke `tests/out/`.
+
+```bash
+npm install
+npx playwright install chromium     # sekali saja bila browser Playwright belum terpasang
+```
 
 ```bash
 node tests/e2e3d.mjs            # alur penuh 3D: title → cerita → stage 1–3 → upgrade → bos → ending
@@ -181,6 +186,6 @@ node tests/pwa_manifest_check.mjs # validasi manifest + ikon PWA
 
 ## Kredit, Lisensi & Disclaimer
 
-- **Tim Jagat Satria** — ide cerita, naskah, pemrograman, ilustrasi/rig 3D, musik & suara dibuat secara prosedural. Font open-source: Anton, Bangers, Bebas Neue, Plus Jakarta Sans. Lisensi paket: ISC.
+- **Tim Jagat Satria** — ide cerita, naskah, pemrograman, ilustrasi/rig 3D, musik & suara dibuat secara prosedural. Font open-source: Anton, Bangers, Bebas Neue, Plus Jakarta Sans. Lisensi paket: [ISC](LICENSE).
 - **Semua tokoh, tempat, dan peristiwa adalah fiksi orisinal.** Korupsi disindik sebagai kejahatan terhadap rakyat, bukan serangan terhadap individu atau kelompok nyata. Tidak ada karakter berhak cipta atau tokoh nyata yang digunakan.
 - "Tidak ada tikus sungguhan yang terluka; kalau ada yang merasa tersindir, itu urusan hati nurani masing-masing."

@@ -1,17 +1,13 @@
-// Shared Playwright launcher. Uses the Chromium build already cached on this machine.
+// Shared Playwright launcher. Uses Playwright's bundled Chromium.
+// Install it once with: npx playwright install chromium
+// Optional override: PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome
 import { chromium } from 'playwright';
-import os from 'node:os';
-import path from 'node:path';
-
-export const CHROME = path.join(
-  os.homedir(),
-  'Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
-);
 
 export async function launch(extra = {}) {
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined;
   return chromium.launch({
     headless: true,
-    executablePath: CHROME,
+    ...(executablePath ? { executablePath } : {}),
     args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'],
     ...extra,
   });
