@@ -286,9 +286,9 @@ function paintTorso(ctx, W, H) {
   chest(); ctx.fillStyle = '#d28d58'; ctx.fill();
   chest(); ctx.clip();
   // warm highlights
-  ctx.fillStyle = 'rgba(238,176,118,0.55)';
-  ctx.beginPath(); ctx.ellipse(cx - 30, 74, 30, 16, -0.25, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(cx + 30, 74, 30, 16, 0.25, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(238,176,118,0.36)';
+  ctx.beginPath(); ctx.ellipse(cx - 24, 78, 20, 10, -0.25, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + 24, 78, 20, 10, 0.25, 0, TAU); ctx.fill();
   // pec underline + abs groove
   ctx.strokeStyle = '#9c5a35'; ctx.lineWidth = 9; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(cx - 62, 128); ctx.quadraticCurveTo(cx - 34, 158, cx - 8, 134); ctx.stroke();
@@ -299,16 +299,16 @@ function paintTorso(ctx, W, H) {
   ctx.beginPath(); ctx.moveTo(cx + 22, 190); ctx.quadraticCurveTo(cx + 8, 198, cx, 190); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx - 16, 224); ctx.quadraticCurveTo(cx - 6, 230, cx, 222); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx + 16, 224); ctx.quadraticCurveTo(cx + 6, 230, cx, 222); ctx.stroke();
-  // white tiger body-paint stripes on the upper chest
-  ctx.strokeStyle = '#f4ecdd'; ctx.lineCap = 'round';
-  const stripes = [
-    [-42, 38, 16, 22, 64, 10], [-26, 48, 12, 26, 56, 30], [-48, 64, 10, 30, 62, 42],
-  ];
-  for (const s of stripes) {
+  // clean white tiger body-paint stripes on the chest (alternating chevrons)
+  ctx.strokeStyle = '#f4ecdd'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const chevrons = [[13, 36, 27, 45, 38, 61, 11], [11, 67, 21, 76, 31, 91, 10], [9, 100, 17, 108, 24, 121, 8]];
+  for (const [x0, y0, xc, yc, x1, y1, lw] of chevrons) {
     for (const side of [-1, 1]) {
-      ctx.lineWidth = s[4] * 0.62;
-      ctx.beginPath(); ctx.moveTo(cx + side * -s[0] * 0.2 + side * 22, s[1]);
-      ctx.quadraticCurveTo(cx + side * (s[2] + 16), s[3] + 6, cx + side * (s[2] + 3), s[5] + 16); ctx.stroke();
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(cx + side * x0, y0);
+      ctx.quadraticCurveTo(cx + side * xc, yc, cx + side * x1, y1);
+      ctx.stroke();
     }
   }
   ctx.restore();
@@ -571,40 +571,40 @@ function paintBurst(ctx, W, H) {
   ctx.save();
   ctx.translate(W / 2, H / 2);
   // soft inner blaze
-  const g = ctx.createRadialGradient(0, 0, 4, 0, 0, W * 0.46);
-  g.addColorStop(0, 'rgba(255,240,200,0.95)');
-  g.addColorStop(0.20, 'rgba(255,198,86,0.56)');
-  g.addColorStop(0.52, 'rgba(255,140,44,0.20)');
+  const g = ctx.createRadialGradient(0, 0, 4, 0, 0, W * 0.42);
+  g.addColorStop(0, 'rgba(255,236,190,0.78)');
+  g.addColorStop(0.20, 'rgba(255,196,86,0.42)');
+  g.addColorStop(0.52, 'rgba(255,140,44,0.15)');
   g.addColorStop(1, 'rgba(255,100,20,0)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, W * 0.46, 0, TAU); ctx.fill();
-  // radiating tiger-fire lances
-  const rays = 18;
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, W * 0.42, 0, TAU); ctx.fill();
+  // radiating tiger-fire lances (thin, sharp, alternating lengths)
+  const rays = 16;
   for (let i = 0; i < rays; i++) {
-    const ang = (i / rays) * TAU + 0.12;
+    const ang = (i / rays) * TAU + 0.10;
     const kind = i % 3;
-    const len = kind === 0 ? W * 0.47 : kind === 1 ? W * 0.33 : W * 0.395;
-    const half = W * (kind === 0 ? 0.050 : 0.032);
-    const r0 = W * 0.085;
+    const len = kind === 0 ? W * 0.47 : kind === 1 ? W * 0.32 : W * 0.395;
+    const half = W * (kind === 0 ? 0.036 : 0.023);
+    const r0 = W * 0.105;
     ctx.save();
     ctx.rotate(ang);
     const lg = ctx.createLinearGradient(r0, 0, len, 0);
-    lg.addColorStop(0, 'rgba(255,232,170,0.88)');
-    lg.addColorStop(0.45, 'rgba(255,186,72,0.55)');
+    lg.addColorStop(0, 'rgba(255,230,168,0.78)');
+    lg.addColorStop(0.45, 'rgba(255,184,72,0.48)');
     lg.addColorStop(1, 'rgba(255,120,36,0)');
     ctx.fillStyle = lg;
     ctx.beginPath();
-    ctx.moveTo(r0, -half * 0.55);
-    ctx.lineTo(len * 0.72, -half);
+    ctx.moveTo(r0, -half * 0.45);
+    ctx.lineTo(len * 0.70, -half);
     ctx.lineTo(len, 0);
-    ctx.lineTo(len * 0.72, half);
-    ctx.lineTo(r0, half * 0.55);
+    ctx.lineTo(len * 0.70, half);
+    ctx.lineTo(r0, half * 0.45);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
   // thin outer halo
-  ctx.strokeStyle = 'rgba(255,206,104,0.34)'; ctx.lineWidth = W * 0.008;
-  ctx.beginPath(); ctx.arc(0, 0, W * 0.365, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,206,104,0.28)'; ctx.lineWidth = W * 0.007;
+  ctx.beginPath(); ctx.arc(0, 0, W * 0.372, 0, TAU); ctx.stroke();
   ctx.restore();
 }
 
@@ -816,7 +816,7 @@ export function createLodaya3D() {
     goldHi: toonMat(COL.goldHi, { emissive: 0x5a3c0c, emissiveIntensity: 0.25 }),
     goldLo: toonMat(COL.goldLo),
     ivory: toonMat(COL.ivory),
-    steel: toonMat(0xb9ccd9, { emissive: 0xffa62e, emissiveIntensity: 0.0 }),
+    steel: toonMat(0xb9ccd9, { emissive: 0xff8a1e, emissiveIntensity: 0.0 }),
     ivoryShade: toonMat(0xe7dccb),
     headRed: toonMat(COL.red, { emissive: 0x4a0d08, emissiveIntensity: 0.20 }),
     hairRed: toonMat(COL.hairRed, { emissive: 0x8a170c, emissiveIntensity: 0.32 }),
@@ -1100,7 +1100,7 @@ export function createLodaya3D() {
     hand.add(bladeMesh);
 
     // gold aura sprite around the claws (invisible until attack/ult)
-    const aura = glowSprite(COL.aura, 20, 0.0);
+    const aura = glowSprite(0xffb633, 20, 0.0);
     aura.position.set(0, -14.2, 3.8);
     aura.material.depthTest = false;
     aura.renderOrder = 20;
@@ -1606,9 +1606,9 @@ export function createLodaya3D() {
     else if (state === 'dash') { em = 0.28; aClaw = 0.055; }
     else if (state === 'ult') {
       const pu = 0.5 + 0.5 * Math.sin(tm * 7.0);
-      em = 0.96 + 0.18 * pu; aClaw = 0.30 + 0.08 * pu;
-      aBody = 0.50 + 0.08 * Math.sin(tm * 4.2);
-      aBurst = 0.62 + 0.10 * Math.sin(tm * 4.2 + 0.8);
+      em = 0.82 + 0.14 * pu; aClaw = 0.28 + 0.07 * pu;
+      aBody = 0.46 + 0.08 * Math.sin(tm * 4.2);
+      aBurst = 0.50 + 0.08 * Math.sin(tm * 4.2 + 0.8);
       shOp = 0.18; shSc = 0.84;
     } else if (state === 'hit') { em = 0.02; shOp = 0.30; }
     else if (state === 'down') { em = 0; shOp = 0.28; shSc = 0.92; }

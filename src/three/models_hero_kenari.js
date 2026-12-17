@@ -1599,9 +1599,7 @@ export function createKenari3D() {
   let initialized = false;
   let curFaceOuch = 0;
   let curSpinFlag = 0;
-  let curDrawHand = 0;
   const curRHand = new THREE.Vector3(-12.5, 58.5, 9.0);
-  const camSmoothed = { fire: 0, halo: 0, aura: 0, volley: 0, kris: 0 };
 
   // scratch
   const S = {
@@ -1641,25 +1639,13 @@ export function createKenari3D() {
     outDir2.copy(rootPos).addScaledVector(vd, dd).sub(outJoint).normalize();
   }
 
-  // reusable IK temporaries
+  // reusable IK temporaries (no per-frame allocations)
   const ikTmp = {
     dir1: new THREE.Vector3(), dir2: new THREE.Vector3(), joint: new THREE.Vector3(),
     root: new THREE.Vector3(), target: new THREE.Vector3(), pole: new THREE.Vector3(),
     qU: new THREE.Quaternion(), qLw: new THREE.Quaternion(), qFootDes: new THREE.Quaternion(),
     qInv: new THREE.Quaternion(),
   };
-  function orientBone(group, parentQ, qParent, dir) {
-    ikTmp.qU.setFromUnitVectors(DOWN, dir);
-    if (qParent) {
-      ikTmp.qInv.copy(qParent).invert();
-      group.quaternion.copy(ikTmp.qInv).multiply(ikTmp.qU);
-    } else {
-      group.quaternion.copy(ikTmp.qU);
-    }
-    if (parentQ) parentQ.copy(ikTmp.qU);
-    else parentQ.copy(ikTmp.qU);
-  }
-
   function placeString(mesh, ax, ay, az, bx, by, bz, thick) {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const len = Math.hypot(dx, dy, dz) || 1e-4;
@@ -1776,7 +1762,6 @@ export function createKenari3D() {
     let dtc = Number.isFinite(dt) ? clamp(dt, 0, 0.05) : 1 / 60;
     if (dtc <= 0) dtc = 1 / 60;
     const state = computeTarget(anim || {}, time);
-    const attackT = anim && Number.isFinite(anim.attackT) ? clamp(anim.attackT, 0, 1) : 0.4;
 
     // --- damp pose fields toward target ---
     const isAttack = state === 'attack' || state === 'heavy';
@@ -1806,8 +1791,6 @@ export function createKenari3D() {
     }
     cur.drawHand = target.drawHand;
     cur.faceOuch = target.faceOuch;
-    cur.rootX = cur.rootX; // no-op clarity
-    // clamp subtle drifts
     cur.pull = Math.max(0, cur.pull);
 
     // face expression
@@ -1862,7 +1845,6 @@ export function createKenari3D() {
     M.string.color.copy(colStringRest).lerp(colStringHot, hot);
     M.gold.emissiveIntensity = 0.04 + Math.min(1.2, cur.fire) * 0.42;
     M.goldHi.emissiveIntensity = 0.06 + Math.min(1.2, cur.fire) * 0.50;
-    M.bowGlow = M.gold.emissiveIntensity;
 
     // fire arrow visibility + scale
     const arrowScale = 0.72 + 0.34 * clamp(cur.pull / 1.15, 0, 1.2) + 0.08 * clamp(cur.fire - 1, 0, 1);
@@ -1937,8 +1919,6 @@ export function createKenari3D() {
       else if (target.drawHand) pCurRHand.copy(pNockRoot);
       else pCurRHand.set(target.rHandX, target.rHandY, target.rHandZ);
     }
-    pCurRHand.copy(pCurRHand); cur.drawHand = cur.drawHand; // (kept simple)
-
     // left bow hand target (slightly below/forward of grip center)
     pTmp.set(0, -0.6, 0.55).applyQuaternion(qBowRoot).add(pBowRoot);
     solveArm(armL, +1, pTmp, ikTmp.pole.set(cur.poleLx, cur.poleLy, cur.poleLz));
@@ -1976,7 +1956,6 @@ export function createKenari3D() {
     updateRibbon(ribBunB, -bdx * 0.9, bdy * 0.9, bdz, bamp * 0.9, 3.0, time * bsp + 1.4, -btw * 0.85, -0.24, 0.35, blen, time, 13.0, 1.4);
 
     initialized = true;
-    void state; void attackT; void camSmoothed;
   }
 
   // Arm solver: targetRoot is in rigRoot space; convert to torso-local and solve.
