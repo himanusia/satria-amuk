@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Lodaya 3D — Studio Preview</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23170f0d'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; padding: 0; background: #041214; overflow: hidden; }
+  #stage { display: block; width: 960px; height: 720px; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="960" height="720"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { createLodaya3D } from '../src/three/models_hero_lodaya.js';
+import { canvasTexture } from '../src/three/kit.js';
+
+const canvas = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(960, 720, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+
+const scene = new THREE.Scene();
+
+// ---- dark teal studio backdrop (2D gradient as scene background) ----
+const bgTex = canvasTexture(512, 512, (ctx, w, h) => {
+  const g = ctx.createLinearGradient(0, 0, w * 0.25, h);
+  g.addColorStop(0, '#16494d');
+  g.addColorStop(0.45, '#0c3034');
+  g.addColorStop(1, '#041518');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  const rg = ctx.createRadialGradient(w * 0.52, h * 0.42, 8, w * 0.52, h * 0.42, w * 0.56);
+  rg.addColorStop(0, 'rgba(74,174,168,0.46)');
+  rg.addColorStop(0.45, 'rgba(28,94,96,0.22)');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+  // soft studio vignette
+  const vg = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.35, w * 0.5, h * 0.5, w * 0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(1,8,9,0.55)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+});
+bgTex.colorSpace = THREE.SRGBColorSpace;
+scene.background = bgTex;
+scene.fog = new THREE.Fog(0x072023, 250, 520);
+
+const camera = new THREE.PerspectiveCamera(38, 960 / 720, 0.5, 1200);
+
+// ---- studio floor (radial teal pool + faint ring markings) ----
+const floorTex = canvasTexture(1024, 1024, (ctx, w, h) => {
+  ctx.fillStyle = '#06191b'; ctx.fillRect(0, 0, w, h);
+  const rg = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.5);
+  rg.addColorStop(0, '#1d5a5d'); rg.addColorStop(0.34, '#123f43'); rg.addColorStop(0.72, '#0a282b'); rg.addColorStop(1, '#06191b');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+  // subtle ring marks around the hero plinth area
+  ctx.strokeStyle = 'rgba(246,185,59,0.24)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(w / 2, h / 2, w * 0.205, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(130,220,214,0.18)'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(w / 2, h / 2, w * 0.30, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(130,220,214,0.11)'; ctx.lineWidth = 2;
+  ctx.setLineDash([18, 22]);
+  ctx.beginPath(); ctx.arc(w / 2, h / 2, w * 0.385, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  // soft floor noise speckles
+  for (let i = 0; i < 500; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * w * 0.48;
+    ctx.fillStyle = `rgba(150,230,225,${0.018 + Math.random() * 0.03})`;
+    ctx.fillRect(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, 2.5, 2.5);
+  }
+});
+floorTex.colorSpace = THREE.SRGBColorSpace;
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(310, 72),
+  new THREE.MeshBasicMaterial({ map: floorTex, color: 0xdfeeee })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = 0;
+scene.add(floor);
+
+// ---- lights: hemisphere + key + cool fill + warm rim ----
+const hemi = new THREE.HemisphereLight(0xdcf3ee, 0x1b3531, 0.92);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xfff0dc, 1.72);
+key.position.set(72, 128, 110);
+key.target.position.set(0, 58, 0);
+scene.add(key, key.target);
+const fill = new THREE.DirectionalLight(0x6ed6d2, 0.42);
+fill.position.set(-100, 52, 80);
+fill.target.position.set(0, 56, 0);
+scene.add(fill, fill.target);
+const rim = new THREE.DirectionalLight(0xffa64a, 1.85);
+rim.position.set(-70, 88, -95);
+rim.target.position.set(0, 64, 0);
+scene.add(rim, rim.target);
+const rim2 = new THREE.DirectionalLight(0xff6a3a, 0.8);
+rim2.position.set(90, 50, -90);
+rim2.target.position.set(0, 58, 0);
+scene.add(rim2, rim2.target);
+
+// ---- hero ----
+const rig = createLodaya3D();
+scene.add(rig.group);
+
+const VIEWS = {
+  front: { pos: [134, 86, 192], look: [0, 60, 0] },
+  back: { pos: [106, 88, -196], look: [0, 60, 0] },
+  action: { pos: [168, 84, 152], look: [0, 52, 2] },
+};
+
+function setView(name) {
+  const v = VIEWS[name] || VIEWS.front;
+  camera.position.set(v.pos[0], v.pos[1], v.pos[2]);
+  camera.lookAt(v.look[0], v.look[1], v.look[2]);
+  camera.updateProjectionMatrix();
+}
+setView('front');
+
+function render() { renderer.render(scene, camera); }
+
+// Advance the rig deterministically. `holdAt` ramps attackT 0 -> holdAt, then holds it.
+function simulate(o = {}) {
+  const state = o.state || 'idle';
+  const step = o.step || 0;
+  const dt = 1 / 60;
+  const seconds = o.seconds !== undefined ? o.seconds : 1.0;
+  const hold = o.hold !== undefined ? o.hold : 0.7;
+  const holdAt = o.holdAt;
+  const fixedAt = o.at !== undefined ? o.at : 0.5;
+  const moveT = o.moveT;
+  let t = o.timeStart !== undefined ? o.timeStart : 0;
+  const frames = Math.max(1, Math.round(seconds * 60));
+  for (let i = 0; i < frames; i++) {
+    t += dt;
+    const at = holdAt !== undefined ? Math.min(holdAt, holdAt * ((i + 1) / frames)) : fixedAt;
+    rig.update({ state, attackStep: step, attackT: at, t, time: t, moveT }, dt, t);
+  }
+  if (holdAt !== undefined) {
+    const hf = Math.round(hold * 60);
+    for (let i = 0; i < hf; i++) {
+      t += dt;
+      rig.update({ state, attackStep: step, attackT: holdAt, t, time: t, moveT }, dt, t);
+    }
+  }
+  render();
+  return t;
+}
+
+function stats() {
+  let meshes = 0, outlines = 0, sprites = 0, tris = 0, visibleMeshes = 0;
+  const mats = new Set(), geos = new Set();
+  rig.group.traverse((o) => {
+    if (o.isMesh) {
+      meshes++;
+      if (o.userData.isOutline) outlines++; else visibleMeshes++;
+      if (o.geometry) {
+        geos.add(o.geometry);
+        const idx = o.geometry.index;
+        const pos = o.geometry.attributes.position;
+        const count = idx ? idx.count : (pos ? pos.count : 0);
+        if (!o.userData.isOutline) tris += count / 3;
+      }
+      if (o.material) mats.add(o.material);
+    } else if (o.isSprite) { sprites++; mats.add(o.material); }
+  });
+  let shadow = null;
+  rig.group.traverse((o) => { if (o.userData && o.userData.isBlobShadow) shadow = o; });
+  return {
+    meshes, outlines, visibleMeshes, sprites, tris, materials: mats.size, geometries: geos.size,
+    height: rig.height,
+    shadow: shadow ? { rx: shadow.scale.x, rz: shadow.scale.y, opacity: shadow.material.opacity } : null,
+    groupPos: rig.group.position.toArray(),
+  };
+}
+
+// Bounding box of non-outline meshes (world space), ignoring the blob shadow & sprites.
+function bodyBounds() {
+  rig.group.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  rig.group.traverse((o) => {
+    if (!o.isMesh || o.userData.isOutline || o.userData.isBlobShadow) return;
+    if (!o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+    box.union(tmp);
+  });
+  return { min: box.min.toArray(), max: box.max.toArray() };
+}
+
+function probe() {
+  // Introspection helper for functional assertions.
+  const motion = rig.group.children.find((c) => c.name === 'motion');
+  let auraVisible = 0, shadow = null, emissive = null, joints = {};
+  rig.group.traverse((o) => {
+    if (o.isSprite && o.visible) auraVisible++;
+    if (o.userData.isBlobShadow) shadow = o;
+    if (o.isMesh && o.name === 'lodaya_blade' && !o.userData.isOutline) emissive = o.material.emissiveIntensity;
+    if (o.isGroup && o.name && o.name.startsWith('j:')) {
+      joints[o.name.slice(2)] = [o.rotation.x, o.rotation.y, o.rotation.z, o.position.x, o.position.y, o.position.z];
+    }
+  });
+  const jointsArr = Object.keys(joints).sort().map((k) => [k, ...joints[k].map((v) => +v.toFixed(4))]);
+  return {
+    motionY: +motion.position.y.toFixed(4),
+    motionZ: +motion.position.z.toFixed(4),
+    motionRotY: +motion.rotation.y.toFixed(4),
+    groupPos: rig.group.position.toArray(),
+    emissive: emissive !== null ? +emissive.toFixed(4) : null,
+    auraVisible,
+    shadowOpacity: shadow ? +shadow.material.opacity.toFixed(4) : null,
+    joints: Object.fromEntries(jointsArr.map(([k, ...v]) => [k, v])),
+  };
+}
+
+window.__lodaya = { ready: false, THREE, rig, scene, camera, renderer, floor, setView, render, simulate, stats, bodyBounds, probe };
+render();
+window.__lodaya.ready = true;
+</script>
+</body>
+</html>

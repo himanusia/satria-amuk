@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#000;overflow:hidden}#game-layer{position:absolute;inset:0;width:1440px;height:900px}
+#game-canvas{position:absolute;inset:0;width:100%;height:100%}#fx-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+</style></head><body>
+<div id="game-layer"><canvas id="game-canvas"></canvas><canvas id="fx-canvas"></canvas></div>
+<script type="module">
+import { Game3D } from '/src/three/game3d.js';
+import { Input } from '/src/input.js';
+import { audio } from '/src/audio.js';
+import * as L from '/src/lore.js';
+const canvas = document.getElementById('game-canvas');
+const hooks = { onStageEnd(r){ window.__lastEnd = r; }, onUlt(d){ window.__lastUlt = d; }, onBossSpawn(){}, onBossPhase2(){}, onBossDefeated(){}, onComboTier(){}, onDenied(){}, onHurt(){}, onMusouReady(){}, onStageStart(){}, onSwitch(){}, onPlayerDown(){}, onKillQuip(){}, onBossEnrage(){}, onCoreExposed(){} };
+const game = new Game3D(canvas, L, hooks);
+const input = new Input(canvas);
+game.setInput(input);
+window.__q = { game, input, hooks, audio };
+window.__ready = true;
+</script></body></html>

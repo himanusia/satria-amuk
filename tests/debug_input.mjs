@@ -1,0 +1,24 @@
+import { spawn } from 'node:child_process';
+import { launch } from './browser.mjs';
+const PORT=5185;
+const proc=spawn('npx',['vite','--port',String(PORT),'--strictPort','--bypass-lock'],{cwd:new URL('..',import.meta.url).pathname,env:{...process.env,E2E:'1'},stdio:['ignore','pipe','pipe']});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+proc.stdout.on('data',d=>{const x=String(d); if(x.includes('Local:')) console.log('vite:', x.trim().split('\n')[0]);});
+proc.stderr.on('data',d=>console.log('viteerr', String(d).slice(0,300)));
+await sleep(4500);
+const b=await launch(); const p=await b.newPage({viewport:{width:1440,height:900}});
+p.on('console',m=>{if(m.type()==='error') console.log('[err]',m.text().slice(0,300));});
+p.on('pageerror',e=>console.log('[pageerror]',e.message));
+await p.goto(`http://localhost:${PORT}/`); await p.waitForFunction(()=>!!window.__satria); await sleep(800);
+await p.click('#btn-start'); await sleep(500); await p.click('#btn-story-skip'); await sleep(600);
+await p.click('#btn-deploy'); await sleep(700); await p.click('#btn-mission-go'); await sleep(1600);
+const snap=async(label)=>console.log(label, await p.evaluate(()=>{const s=window.__satria,g=s.game,pl=g.player;return{time:+g.time.toFixed(2),hero:g.activeId,ult:pl.ult?{t:+pl.ult.t.toFixed(2),dur:pl.ult.def.dur,tick:pl.ult.tick}:null,dash:!!pl.dash,atk:pl.attack?{kind:pl.attack.kind,t:+pl.attack.t.toFixed(2)}:null,downAnim:g.downAnim,keys:[...s.input.keys],pending:[...s.input.pending],actions:s.input.actions,gameActive:s.input.gameActive,mode:s.app.runMode,screen:s.app.screen,kills:g.stats.kills,combo:g.combo,ats:s.app.stage};}));
+await snap('start');
+await p.keyboard.press('Digit1'); await sleep(300); await snap('after Digit1');
+await p.keyboard.press('KeyK'); await sleep(250); await snap('after K');
+await p.evaluate(()=>{const g=window.__satria.game; g.team[g.activeId].musou=100;}); await sleep(100);
+await p.keyboard.press('KeyQ');
+for(let i=0;i<8;i++){ await sleep(500); await snap('t+'+((i+1)*0.5)); }
+await p.keyboard.press('Digit1'); await sleep(400); await snap('after Digit1 post-ult');
+await p.keyboard.press('KeyK'); await sleep(250); await snap('after K post-ult');
+await b.close(); proc.kill('SIGTERM'); process.exit(0);

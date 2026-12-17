@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:," />
+<title>Preman Pasar — 3D Boss Rig Preview</title>
+<style>
+  :root { --ink:#1a0e0a; --gold:#f6b93b; --red:#e23b2e; --cream:#f4ecdd; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #140b08; color: var(--cream); font-family: Georgia, 'Times New Roman', serif; }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+  .hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .title-plate { position: absolute; top: 22px; left: 24px; padding: 10px 16px 11px 18px; display: flex; gap: 12px; align-items: stretch; background: linear-gradient(180deg, rgba(22,12,9,.78), rgba(22,12,9,.52)); border: 1px solid rgba(246,185,59,.35); border-radius: 4px; backdrop-filter: blur(4px); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .title-plate:before { content: ''; width: 5px; border-radius: 2px; background: linear-gradient(180deg, var(--red), var(--gold)); }
+  .title-plate h1 { margin: 0; font-family: Impact, 'Arial Black', sans-serif; font-size: 24px; letter-spacing: 2.4px; color: var(--gold); line-height: 1; text-shadow: 0 2px 0 #2a0f08; font-weight: 900; }
+  .title-plate p { margin: 5px 0 0; font-size: 10.5px; letter-spacing: 2.1px; text-transform: uppercase; color: rgba(244,236,221,.72); }
+  .pose-chip { position: absolute; left: 24px; bottom: 22px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: rgba(20,11,8,.72); border: 1px solid rgba(246,185,59,.28); border-radius: 999px; font-family: 'Trebuchet MS', sans-serif; letter-spacing: 2.2px; font-size: 11.5px; text-transform: uppercase; color: var(--cream); backdrop-filter: blur(4px); }
+  .pose-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px rgba(226,59,46,.9); }
+  .pose-chip.rage i { background: var(--gold); box-shadow: 0 0 12px rgba(255,120,40,1); }
+  .controls { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: min(880px, 86vw); padding: 7px 9px; background: rgba(20,11,8,.72); border: 1px solid rgba(246,185,59,.26); border-radius: 10px; backdrop-filter: blur(5px); }
+  .controls button { appearance: none; font-family: 'Trebuchet MS', sans-serif; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; padding: 6px 9px; color: rgba(244,236,221,.82); background: transparent; border: 1px solid rgba(246,185,59,.18); border-radius: 6px; cursor: pointer; transition: all .15s; }
+  .controls button:hover { background: rgba(246,185,59,.14); color: #fff3d6; }
+  .controls button.on { background: var(--red); border-color: #ff8c70; color: #fff8ea; }
+  .controls button.rage-btn { border-color: rgba(246,185,59,.5); color: var(--gold); }
+  body.shot .controls { display: none; }
+  body.shot .pose-chip { bottom: 20px; }
+  .hint { position: fixed; top: 26px; right: 26px; z-index: 6; font-family: 'Trebuchet MS', sans-serif; font-size: 10.5px; letter-spacing: 1.4px; color: rgba(244,236,221,.42); text-transform: uppercase; pointer-events: none; }
+  body.shot .hint { display: none; }
+  #err { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: #1a0a08; color: #ffb0a0; font: 14px monospace; padding: 30px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="hud">
+  <div class="title-plate">
+    <div>
+      <h1>PREMAN PASAR</h1>
+      <p>Juragan Golok Kawasan &middot; 3D Boss Rig</p>
+    </div>
+  </div>
+  <div class="pose-chip" id="poseChip"><i></i><span id="poseLabel">IDLE</span></div>
+</div>
+<div class="hint">3D preview &middot; keys 1-9 / 0 / Q W E R</div>
+<div class="controls" id="controls"></div>
+<div id="err"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { createPreman3D } from '/src/three/models_boss_preman.js';
+import { canvasTexture, basicMat, mulberry32 } from '/src/three/kit.js';
+
+const errBox = document.getElementById('err');
+function showErr(msg) { errBox.style.display = 'flex'; errBox.textContent = String(msg); }
+window.addEventListener('error', (ev) => showErr(ev.message || ev.error));
+
+// ---------------------------------------------------------------------------
+// Renderer / scene / camera
+// ---------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('stage').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a0f0b);
+scene.fog = new THREE.Fog(0x1e110c, 700, 1350);
+
+const camera = new THREE.PerspectiveCamera(34, 1, 1, 3000);
+const CAMS = {
+  tight: { pos: [156, 127, 294], target: [0, 82, 2], fov: 34 },
+  wide: { pos: [190, 150, 363], target: [0, 88, 4], fov: 36 },
+};
+let camMode = 'tight';
+function setCam(mode) {
+  const c = CAMS[mode] || CAMS.tight;
+  camMode = mode;
+  camera.fov = c.fov;
+  camera.position.set(c.pos[0], c.pos[1], c.pos[2]);
+  camera.lookAt(c.target[0], c.target[1], c.target[2]);
+  camera.updateProjectionMatrix();
+}
+setCam('tight');
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------------------------------------------------------------------------
+// Procedural studio textures
+// ---------------------------------------------------------------------------
+const backdropTex = canvasTexture(1024, 768, (ctx, W, H) => {
+  const rnd = mulberry32(77);
+  const g = ctx.createRadialGradient(W * 0.5, H * 0.45, 30, W * 0.5, H * 0.47, W * 0.62);
+  g.addColorStop(0, '#b06a36');
+  g.addColorStop(0.24, '#8a4a26');
+  g.addColorStop(0.5, '#5b2c18');
+  g.addColorStop(0.78, '#2e160e');
+  g.addColorStop(1, '#170c08');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // warm lantern bloom spots
+  [[0.2, 0.3, 170], [0.83, 0.34, 150]].forEach(([u, v, r]) => {
+    const lg = ctx.createRadialGradient(W * u, H * v, 4, W * u, H * v, r);
+    lg.addColorStop(0, 'rgba(255,176,92,0.36)');
+    lg.addColorStop(0.5, 'rgba(255,128,48,0.12)');
+    lg.addColorStop(1, 'rgba(255,100,30,0)');
+    ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H);
+  });
+  // wooden wall planks
+  for (let x = 0; x <= W; x += 92) {
+    ctx.fillStyle = x % 184 === 0 ? 'rgba(20,10,6,0.18)' : 'rgba(20,10,6,0.10)';
+    ctx.fillRect(x, 0, 5, H);
+    ctx.fillStyle = 'rgba(255,205,150,0.035)';
+    ctx.fillRect(x + 5, 0, 3, H);
+  }
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = `rgba(${rnd() > 0.5 ? '20,10,6' : '255,200,140'},${0.03 + rnd() * 0.05})`;
+    ctx.fillRect(rnd() * W, rnd() * H, 40 + rnd() * 140, 1 + rnd() * 2);
+  }
+  // faint diamond lattice in shadowed zone
+  ctx.strokeStyle = 'rgba(246,185,59,0.045)'; ctx.lineWidth = 2;
+  for (let k = -8; k < 24; k++) {
+    ctx.beginPath(); ctx.moveTo(k * 80, H); ctx.lineTo(k * 80 + 300, H - 300); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(k * 80, H - 300); ctx.lineTo(k * 80 + 300, H); ctx.stroke();
+  }
+  // dust specks
+  for (let i = 0; i < 150; i++) {
+    ctx.fillStyle = `rgba(255,220,170,${0.05 + rnd() * 0.13})`;
+    ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H, 0.6 + rnd() * 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // vignette
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, H * 0.82);
+  vg.addColorStop(0, 'rgba(10,5,3,0)'); vg.addColorStop(1, 'rgba(8,4,2,0.72)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+});
+const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1050), basicMat(0xffffff, { map: backdropTex, fog: false }));
+backdrop.position.set(0, 275, -345);
+scene.add(backdrop);
+
+// ground — warm cobbled pasar paving
+const groundTex = canvasTexture(1024, 1024, (ctx, W, H) => {
+  const rnd = mulberry32(1234);
+  const cx = W / 2, cy = H / 2;
+  ctx.fillStyle = '#4a2a1b'; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, W * 0.55);
+  g.addColorStop(0, '#84512f'); g.addColorStop(0.32, '#6e4027'); g.addColorStop(0.62, '#4e2b1c'); g.addColorStop(1, '#28140e');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const rings = [70, 140, 222, 315, 418, 520];
+  let prev = 0;
+  rings.forEach((r, ri) => {
+    const n = 10 + ri * 5;
+    const off = ri % 2 ? Math.PI / n : 0;
+    for (let i = 0; i < n; i++) {
+      const a0 = off + (i / n) * Math.PI * 2, a1 = off + ((i + 1) / n) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, a0 + 0.012, a1 - 0.012);
+      ctx.arc(cx, cy, prev + 3, a1 - 0.012, a0 + 0.012, true);
+      ctx.closePath();
+      const tone = 38 + Math.floor(rnd() * 26);
+      ctx.fillStyle = `rgba(${tone + 56},${tone + 22},${tone - 2},${0.28 + rnd() * 0.22})`;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(22,11,7,0.55)'; ctx.lineWidth = 4; ctx.stroke();
+    }
+    prev = r;
+  });
+  // inner cobbles
+  for (let i = 0; i < 11; i++) {
+    const a0 = (i / 11) * Math.PI * 2, a1 = ((i + 1) / 11) * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a0) * 12, cy + Math.sin(a0) * 12); ctx.lineTo(cx + Math.cos(a0) * 68, cy + Math.sin(a0) * 68);
+    ctx.lineTo(cx + Math.cos(a1) * 68, cy + Math.sin(a1) * 68); ctx.lineTo(cx + Math.cos(a1) * 12, cy + Math.sin(a1) * 12); ctx.closePath();
+    ctx.fillStyle = `rgba(${96 + Math.floor(rnd() * 22)},${58 + Math.floor(rnd() * 14)},${34 + Math.floor(rnd() * 10)},0.75)`; ctx.fill();
+    ctx.strokeStyle = 'rgba(22,11,7,0.5)'; ctx.lineWidth = 4; ctx.stroke();
+  }
+  // mottling + worn highlights
+  for (let i = 0; i < 260; i++) {
+    const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * 500;
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,205,150,0.045)' : 'rgba(15,8,5,0.07)';
+    ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 6 + rnd() * 22, 3 + rnd() * 9, rnd() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  // dark vignette at edges
+  const vg = ctx.createRadialGradient(cx, cy, W * 0.3, cx, cy, W * 0.53);
+  vg.addColorStop(0, 'rgba(12,6,4,0)'); vg.addColorStop(1, 'rgba(10,5,3,0.72)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+});
+const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94, metalness: 0.0 });
+const ground = new THREE.Mesh(new THREE.CircleGeometry(640, 72), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// woven rattan stage mat
+const matTex = canvasTexture(512, 512, (ctx, W, H) => {
+  const cx = W / 2, cy = H / 2;
+  const rnd = mulberry32(4242);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, 248, 0, Math.PI * 2); ctx.clip();
+  const g = ctx.createRadialGradient(cx - 30, cy - 36, 12, cx, cy, 252);
+  g.addColorStop(0, '#b27a43'); g.addColorStop(0.45, '#8f5c34'); g.addColorStop(0.82, '#6f4226'); g.addColorStop(1, '#4c2a18');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // woven concentric weaves
+  for (let r = 12; r < 246; r += 5) {
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = (Math.floor(r / 5) % 2) ? 'rgba(40,21,11,0.26)' : 'rgba(255,210,150,0.13)';
+    ctx.lineWidth = 2.2; ctx.stroke();
+  }
+  // radial weave ribs
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 24, cy + Math.sin(a) * 24);
+    ctx.lineTo(cx + Math.cos(a) * 214, cy + Math.sin(a) * 214);
+    ctx.strokeStyle = i % 2 ? 'rgba(42,22,12,0.18)' : 'rgba(255,214,160,0.08)';
+    ctx.lineWidth = 2; ctx.stroke();
+  }
+  // center medallion (wayang-ish star)
+  ctx.beginPath(); ctx.arc(cx, cy, 45, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(88,26,18,0.78)'; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = '#e0a33a'; ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 === 0 ? 35 : 17, a = (i / 16) * Math.PI * 2 - Math.PI / 2;
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath(); ctx.fillStyle = 'rgba(246,185,59,0.82)'; ctx.fill();
+  // maroon border with gold dots
+  ctx.lineWidth = 44; ctx.strokeStyle = '#5a1f17'; ctx.beginPath(); ctx.arc(cx, cy, 226, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 6; ctx.strokeStyle = '#edb142'; ctx.beginPath(); ctx.arc(cx, cy, 245, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 207, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 56; i++) {
+    const a = (i / 56) * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 226, cy + Math.sin(a) * 226, 5.6, 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 ? '#f6b93b' : '#e8d8b4'; ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(30,15,9,0.7)'; ctx.stroke();
+  }
+  // subtle noise
+  for (let i = 0; i < 120; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,220,170,0.04)' : 'rgba(20,10,6,0.07)';
+    ctx.beginPath(); ctx.ellipse(rnd() * W, rnd() * H, 3 + rnd() * 12, 1 + rnd() * 3, rnd() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+});
+const matMat = new THREE.MeshStandardMaterial({ map: matTex, transparent: true, roughness: 0.9, metalness: 0 });
+const stageMat = new THREE.Mesh(new THREE.CircleGeometry(152, 64), matMat);
+stageMat.rotation.x = -Math.PI / 2;
+stageMat.position.set(0, 0.42, 2);
+stageMat.receiveShadow = true;
+scene.add(stageMat);
+
+// striped awning valance + wooden posts / beam
+const awningTex = canvasTexture(768, 128, (ctx, W, H) => {
+  ctx.clearRect(0, 0, W, H);
+  const stripes = 12, sw = W / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#b9342a' : '#eadcc4';
+    ctx.fillRect(i * sw, 0, sw + 1, H);
+    // cloth shading
+    const sh = ctx.createLinearGradient(i * sw, 0, (i + 1) * sw, 0);
+    sh.addColorStop(0, 'rgba(30,12,8,0.25)'); sh.addColorStop(0.5, 'rgba(30,12,8,0)'); sh.addColorStop(1, 'rgba(30,12,8,0.25)');
+    ctx.fillStyle = sh; ctx.fillRect(i * sw, 0, sw + 1, H);
+  }
+  // scalloped bottom edge mask (cut triangles/shapes by drawing transparent bg)
+  ctx.globalCompositeOperation = 'destination-out';
+  const n = 14, cw = W / n;
+  for (let i = 0; i < n; i++) {
+    ctx.beginPath();
+    ctx.arc(i * cw + cw / 2, H + 8, cw * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // cut triangular gaps between scallops? keep scallops as ink outline drawn separately
+  ctx.globalCompositeOperation = 'source-over';
+  // top-down darkening + bottom ink trim approximate
+  const top = ctx.createLinearGradient(0, 0, 0, H);
+  top.addColorStop(0, 'rgba(18,8,5,0.55)'); top.addColorStop(0.42, 'rgba(18,8,5,0.08)'); top.addColorStop(1, 'rgba(18,8,5,0.22)');
+  ctx.fillStyle = top; ctx.fillRect(0, 0, W, H);
+  // little gold trim stripe
+  ctx.fillStyle = 'rgba(246,185,59,0.7)'; ctx.fillRect(0, 13, W, 5);
+  ctx.fillStyle = 'rgba(26,14,10,0.75)'; ctx.fillRect(0, 6, W, 7);
+});
+const awningMat = new THREE.MeshBasicMaterial({ map: awningTex, transparent: true, alphaTest: 0.4, fog: false });
+const awning = new THREE.Mesh(new THREE.PlaneGeometry(590, 92), awningMat);
+awning.position.set(0, 262, -190);
+scene.add(awning);
+
+const woodTex = canvasTexture(256, 256, (ctx, W, H) => {
+  const rnd = mulberry32(909);
+  ctx.fillStyle = '#5a3521'; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 46; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(25,12,8,0.25)' : 'rgba(255,190,120,0.07)';
+    ctx.fillRect(0, rnd() * H, W, 1 + rnd() * 3);
+  }
+  for (let x = 0; x < W; x += 42) { ctx.fillStyle = 'rgba(22,10,6,0.4)'; ctx.fillRect(x, 0, 3, H); }
+});
+const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.86 });
+const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x35201a, roughness: 0.88 });
+
+const beam = new THREE.Mesh(new THREE.BoxGeometry(620, 18, 18), woodMat);
+beam.position.set(0, 224, -192);
+beam.castShadow = true;
+scene.add(beam);
+for (const sx of [-1, 1]) {
+  const post = new THREE.Mesh(new THREE.BoxGeometry(24, 330, 24), woodMat);
+  post.position.set(sx * 295, 165, -200);
+  scene.add(post);
+  const bracket = new THREE.Mesh(new THREE.BoxGeometry(70, 12, 16), woodMat);
+  bracket.position.set(sx * 262, 214, -195);
+  scene.add(bracket);
+}
+
+// crates + barrel props at the sides
+function addCrate(x, y, z, s, ry) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.86, s), woodMat);
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+  const frameMat = woodDarkMat;
+  const t = s * 0.085;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(t, s * 0.9, t), frameMat);
+    post.position.set(sx * (s / 2 - t * 0.25), 0, sz * (s / 2 - t * 0.25));
+    g.add(post);
+  }
+  for (const sy of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(s * 1.02, t, s * 0.06), frameMat);
+    rail.position.set(0, sy * (s * 0.43 - t * 0.3), s / 2 + 0.4); g.add(rail);
+    const railB = rail.clone(); railB.position.z = -s / 2 - 0.4; g.add(railB);
+    const railS = new THREE.Mesh(new THREE.BoxGeometry(s * 0.06, t, s * 1.02), frameMat);
+    railS.position.set(s / 2 + 0.4, sy * (s * 0.43 - t * 0.3), 0); g.add(railS);
+  }
+  g.position.set(x, y + s * 0.43, z);
+  g.rotation.y = ry;
+  scene.add(g);
+  return g;
+}
+addCrate(-156, 0, -74, 68, 0.28);
+addCrate(-162, 58.5, -72, 46, -0.2);
+addCrate(152, 0, -92, 60, -0.32);
+// barrel on the right
+{
+  const b = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(27, 30, 64, 16), woodMat);
+  body.castShadow = true; body.receiveShadow = true; b.add(body);
+  for (const yy of [-21, 0, 21]) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(29.6, 2.2, 6, 20), new THREE.MeshStandardMaterial({ color: 0x2b1b15, roughness: 0.6 }));
+    hoop.rotation.x = Math.PI / 2; hoop.position.y = yy; b.add(hoop);
+  }
+  b.position.set(186, 32, -128); b.rotation.y = 0.4; scene.add(b);
+}
+
+// hanging paper lanterns
+const lanterns = [];
+function addLantern(x, y, z, r, color, emissive) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 1.15, roughness: 0.65 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), bodyMat);
+  body.scale.set(1, 1.16, 1); g.add(body);
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x3a1710, roughness: 0.8 });
+  for (const yy of [-r * 0.42, 0, r * 0.42]) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(r * Math.sqrt(Math.max(0.1, 1 - (yy / (r * 1.16)) ** 2)) + 0.5, 1.3, 5, 18), ribMat);
+    rib.rotation.x = Math.PI / 2; rib.position.y = yy; g.add(rib);
+  }
+  const capMatL = new THREE.MeshStandardMaterial({ color: 0x2a1712, roughness: 0.7 });
+  const capT = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.5, r * 0.22, 12), capMatL); capT.position.y = r * 1.2; g.add(capT);
+  const capB = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.38, r * 0.2, 12), capMatL); capB.position.y = -r * 1.18; g.add(capB);
+  // tassel
+  const tassel = new THREE.Mesh(new THREE.ConeGeometry(r * 0.16, r * 0.7, 7), new THREE.MeshStandardMaterial({ color: 0xd9a43a, roughness: 0.7 }));
+  tassel.position.y = -r * 1.58; g.add(tassel);
+  g.position.set(x, y, z);
+  scene.add(g);
+  // string
+  const str = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 130, 5), basicMat(0x1a0e0a));
+  str.position.set(x, y + r * 1.2 + 65, z); scene.add(str);
+  // glow sprite
+  const gmat = new THREE.SpriteMaterial({ map: makeGlow(), color: 0xff9448, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const glow = new THREE.Sprite(gmat); glow.position.set(x, y, z + 6); glow.scale.set(r * 6.5, r * 6.5, 1); scene.add(glow);
+  lanterns.push({ g, glow, baseY: y, phase: x * 0.013 });
+}
+function makeGlow() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,0.65)'); g.addColorStop(0.65, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+addLantern(-228, 176, -136, 21, 0xd34a24, 0xff7a2a);
+addLantern(232, 190, -142, 19, 0xe2a23a, 0xffb040);
+addLantern(-108, 236, -176, 13, 0xd85024, 0xff7c2c);
+
+// floating dust motes
+let _glowTex = null;
+function glowTextureCached() {
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  _glowTex = new THREE.CanvasTexture(c); _glowTex.colorSpace = THREE.SRGBColorSpace; return _glowTex;
+}
+const motes = [];
+for (let i = 0; i < 16; i++) {
+  const mat = new THREE.SpriteMaterial({ map: glowTextureCached(), color: 0xffc27a, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const s = new THREE.Sprite(mat);
+  s.position.set(-150 + (i * 53) % 310, 35 + (i * 37) % 150, -120 + (i * 29) % 190);
+  s.scale.set(5 + (i % 3) * 2.5, 5 + (i % 3) * 2.5, 1);
+  scene.add(s);
+  motes.push({ s, mat, x: s.position.x, y: s.position.y, z: s.position.z, ph: i * 0.73 });
+}
+
+// ---------------------------------------------------------------------------
+// Lights — warm market stall key, amber fill, cool rim
+// ---------------------------------------------------------------------------
+scene.add(new THREE.HemisphereLight(0xffd8b0, 0x3a1b12, 1.15));
+const key = new THREE.DirectionalLight(0xffd6a6, 2.45);
+key.position.set(-160, 290, 250);
+key.target.position.set(0, 76, 0);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -210; key.shadow.camera.right = 210;
+key.shadow.camera.top = 320; key.shadow.camera.bottom = -30;
+key.shadow.camera.near = 80; key.shadow.camera.far = 900;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.35;
+scene.add(key, key.target);
+
+const fill = new THREE.DirectionalLight(0xff925c, 0.85);
+fill.position.set(240, 120, 190);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0x8cc8ff, 1.9);
+rim.position.set(120, 230, -250);
+rim.target.position.set(0, 84, 0);
+scene.add(rim, rim.target);
+
+const warmBounce = new THREE.DirectionalLight(0xff7a3a, 0.35);
+warmBounce.position.set(20, 15, 220);
+scene.add(warmBounce);
+
+// ---------------------------------------------------------------------------
+// Boss rig
+// ---------------------------------------------------------------------------
+const rig = createPreman3D();
+rig.group.position.set(0, 0, 0);
+rig.group.rotation.y = 0;
+scene.add(rig.group);
+
+// ---------------------------------------------------------------------------
+// Playback / studio API
+// ---------------------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+if (params.get('shot') === '1') document.body.classList.add('shot');
+
+const poseChip = document.getElementById('poseChip');
+const poseLabel = document.getElementById('poseLabel');
+let paused = false;
+let livePreset = 'idle';
+let liveT = 0;
+let liveRage = false;
+let lastFrame = performance.now();
+const state = { anim: 'idle', animT: 0, attackKind: '', enraged: false, rage: false, state: '', phase: 1, exposedT: 0 };
+
+const PRESETS = {
+  idle: { label: 'IDLE', anim: 'idle', time: 1.25, continuous: true, cam: 'tight' },
+  enraged: { label: 'ENRAGED IDLE', anim: 'idle', time: 6.2, enraged: true, continuous: true, rage: true, cam: 'tight' },
+  walk: { label: 'WALK', anim: 'walk', time: 0.31, continuous: true, cam: 'tight' },
+  windup: { label: 'WINDUP', anim: 'windup', animT: 0.92, time: 1.0, loop: 1.5, cam: 'wide' },
+  swipe: { label: 'SWIPE', anim: 'attack', attackKind: 'swipe', animT: 0.51, time: 1.0, loop: 1.15, cam: 'wide' },
+  slam: { label: 'SLAM', anim: 'attack', attackKind: 'slam', animT: 0.53, time: 1.0, loop: 1.2, cam: 'wide' },
+  charge: { label: 'CHARGE', anim: 'attack', attackKind: 'charge', animT: 0.3, time: 0.14, continuous: true, liveKind: 'charge', cam: 'tight' },
+  sweep: { label: 'SWEEP', anim: 'attack', attackKind: 'sweep', animT: 0.25, time: 1.0, loop: 1.1, cam: 'wide' },
+  roar: { label: 'ROAR', anim: 'roar', animT: 0.5, time: 1.0, loop: 1.55, cam: 'wide' },
+  cast: { label: 'CAST', anim: 'cast', animT: 0.5, time: 1.0, continuous: true, cam: 'wide' },
+  hit: { label: 'HIT', anim: 'hit', animT: 0.22, time: 0.33, loop: 0.85, cam: 'tight' },
+  stagger: { label: 'STAGGER', anim: 'stagger', animT: 0.5, time: 0.8, loop: 1.6, cam: 'wide' },
+  spawn: { label: 'SPAWN', anim: 'spawn', animT: 0.14, time: 1.0, loop: 1.55, cam: 'wide' },
+};
+
+function setHud(label, rage) {
+  poseLabel.textContent = label;
+  poseChip.classList.toggle('rage', !!rage);
+  document.querySelectorAll('.controls button').forEach((b) => b.classList.toggle('on', b.dataset.preset === livePreset && !paused));
+}
+
+function buildControls() {
+  const wrap = document.getElementById('controls');
+  const keys = ['idle', 'enraged', 'walk', 'windup', 'swipe', 'slam', 'charge', 'sweep', 'roar', 'cast', 'hit', 'stagger', 'spawn'];
+  const keyHints = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Q', 'W', 'E'];
+  keys.forEach((k, i) => {
+    const b = document.createElement('button');
+    b.dataset.preset = k;
+    b.textContent = `${keyHints[i]} ${PRESETS[k].label.toLowerCase()}`;
+    if (k === 'enraged') b.classList.add('rage-btn');
+    b.addEventListener('click', () => playPreset(k));
+    wrap.appendChild(b);
+  });
+  const keyMap = { '1': 'idle', '2': 'enraged', '3': 'walk', '4': 'windup', '5': 'swipe', '6': 'slam', '7': 'charge', '8': 'sweep', '9': 'roar', '0': 'cast', 'q': 'hit', 'w': 'stagger', 'e': 'spawn' };
+  window.addEventListener('keydown', (ev) => {
+    const k = keyMap[ev.key.toLowerCase()];
+    if (k) { playPreset(k); ev.preventDefault(); }
+  });
+}
+buildControls();
+
+function playPreset(name) {
+  const p = PRESETS[name]; if (!p) return;
+  livePreset = name; liveRage = !!p.rage; liveT = 0; paused = false;
+  state.anim = p.anim; state.attackKind = p.attackKind || ''; state.enraged = !!p.enraged; state.rage = !!p.rage;
+  state.time = p.time || 0;
+  state.animT = p.animT != null ? p.animT : 0;
+  setCam(p.cam || 'tight');
+  lastFrame = performance.now();
+  setHud(p.label, liveRage);
+}
+
+// Deterministic still-frame render for screenshots / tests.
+function apply(spec = {}) {
+  paused = true;
+  const anim = spec.anim || 'idle';
+  const presetKey = spec.preset || null;
+  const label = spec.label || (presetKey && PRESETS[presetKey] ? PRESETS[presetKey].label : (anim === 'attack' ? (spec.attackKind || 'attack') : anim).toUpperCase());
+  setCam(spec.cam || (presetKey && PRESETS[presetKey] && PRESETS[presetKey].cam) || 'tight');
+  state.anim = anim;
+  state.attackKind = spec.attackKind || '';
+  state.animT = spec.animT != null ? spec.animT : 0;
+  state.time = spec.time != null ? spec.time : 0;
+  state.enraged = !!spec.enraged;
+  state.rage = !!spec.rage;
+  state.state = spec.state || '';
+  state.phase = spec.phase != null ? spec.phase : 1;
+  state.exposedT = spec.exposedT || 0;
+  const frames = spec.frames != null ? spec.frames : 46;
+  const dt = 1 / 60;
+  for (let i = 0; i < frames; i++) rig.update(state, state.time, dt);
+  renderer.render(scene, camera);
+  setHud(label, state.enraged || state.rage);
+  return debugInfo();
+}
+
+function debugInfo() {
+  const box = new THREE.Box3().setFromObject(rig.group);
+  let meshes = 0, outlines = 0, sprites = 0, tris = 0;
+  rig.group.traverse((o) => {
+    if (o.isSprite) { sprites++; return; }
+    if (!o.isMesh) return;
+    if (o.userData.isOutline) { outlines++; return; }
+    meshes++;
+    const g = o.geometry;
+    if (g && g.index) tris += g.index.count / 3 * (g.groups && g.groups.length ? 1 : 1);
+    else if (g && g.attributes.position) tris += g.attributes.position.count / 3;
+  });
+  return {
+    anim: state.anim, attackKind: state.attackKind, animT: state.animT, time: state.time,
+    enraged: state.enraged, rage: state.rage,
+    groupPos: rig.group.position.toArray(), groupRotY: rig.group.rotation.y,
+    box: { min: box.min.toArray(), max: box.max.toArray() },
+    meshes, outlines, sprites, approxTris: Math.round(tris),
+    height: rig.height, paused, livePreset, camMode,
+    cameraPos: camera.position.toArray(),
+  };
+}
+
+function meanColor() {
+  renderer.render(scene, camera);
+  const gl = renderer.getContext();
+  const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+  const px = new Uint8Array(w * h * 4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let r = 0, g = 0, b = 0, n = w * h;
+  for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
+  return [r / n, g / n, b / n];
+}
+
+async function disposeProbe() {
+  const mod = await import('/src/three/models_boss_preman.js');
+  const r2 = mod.createPreman3D();
+  let ran = false;
+  try {
+    r2.update({ anim: 'attack', attackKind: 'swipe', animT: 0.5 }, 1.0, 1 / 60);
+    r2.dispose();
+    ran = r2.group.children.length === 0;
+  } catch (e) { return { ok: false, error: String(e) }; }
+  return { ok: ran, height: r2.height };
+}
+
+window.__studio = {
+  ready: true, rig, scene, camera, renderer, state, apply, debug: debugInfo, meanColor, disposeProbe, playPreset,
+  pause() { paused = true; }, resume() { paused = false; lastFrame = performance.now(); },
+};
+
+// ---------------------------------------------------------------------------
+// Main loop (live preview); deterministic stills are driven through studio.apply
+// ---------------------------------------------------------------------------
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, (now - lastFrame) / 1000 || 0.016);
+  lastFrame = now;
+  if (!paused) {
+    liveT += dt;
+    const p = PRESETS[livePreset] || PRESETS.idle;
+    state.enraged = !!p.enraged; state.rage = !!p.rage;
+    if (p.continuous) {
+      state.anim = p.anim; state.attackKind = p.attackKind || '';
+      state.time = (p.time || 0) + liveT;
+      state.animT = (liveT * 0.8) % 1;
+    } else {
+      const dur = p.loop || 1.2;
+      const raw = (liveT % (dur + 0.22)) / dur;
+      state.anim = p.anim; state.attackKind = p.attackKind || '';
+      state.animT = Math.min(1, raw);
+      state.time = (p.time || 0) + liveT;
+    }
+    rig.update(state, state.time, dt);
+  }
+  // ambient animation (always, independent of rig pause)
+  const t = now / 1000;
+  for (const l of lanterns) {
+    l.g.rotation.z = Math.sin(t * 0.8 + l.phase) * 0.055;
+    l.g.position.y = l.baseY + Math.sin(t * 0.9 + l.phase) * 2.2;
+    l.glow.material.opacity = 0.62 + 0.12 * Math.sin(t * 2.3 + l.phase * 3);
+  }
+  for (const m of motes) {
+    m.s.position.x = m.x + Math.sin(t * 0.22 + m.ph) * 22;
+    m.s.position.y = m.y + Math.sin(t * 0.34 + m.ph * 1.7) * 12;
+    m.mat.opacity = 0.16 + 0.16 * (0.5 + 0.5 * Math.sin(t * 0.8 + m.ph * 2.1));
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(tick);
+
+// Start in live idle unless shot mode requests a deterministic still.
+const initial = params.get('preset');
+if (params.get('shot') === '1') {
+  apply({ anim: 'idle', time: 1.25, frames: 46, label: 'IDLE', preset: initial || 'idle' });
+  if (initial && PRESETS[initial]) {
+    const p = PRESETS[initial];
+    apply({ anim: p.anim, attackKind: p.attackKind || '', animT: p.animT != null ? p.animT : 0, time: p.time || 0, enraged: !!p.enraged, rage: !!p.rage, frames: 48, label: p.label, preset: initial });
+  }
+} else {
+  playPreset('idle');
+  paused = true; // wait for first user input; show a clean idle still until then
+  apply({ anim: 'idle', time: 1.25, frames: 46, label: 'IDLE', preset: 'idle' });
+}
+</script>
+</body>
+</html>

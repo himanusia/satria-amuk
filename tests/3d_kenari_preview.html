@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KENARI 3D — Studio Preview</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23073b3d'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #041e22; overflow: hidden; }
+  #c { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { createKenari3D } from '../src/three/models_hero_kenari.js';
+import { toonMat, canvasTexture } from '../src/three/kit.js';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: false });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+
+const scene = new THREE.Scene();
+
+// ---- studio backdrop (screen-space gradient, deep teal with warm gold glow) ----
+const bgTex = canvasTexture(1024, 1024, (ctx, w, h) => {
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, '#03181d'); g.addColorStop(0.48, '#083b3d'); g.addColorStop(1, '#0b2f2c');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  const r = ctx.createRadialGradient(w * 0.53, h * 0.42, 20, w * 0.53, h * 0.42, w * 0.62);
+  r.addColorStop(0, 'rgba(255,196,84,0.42)'); r.addColorStop(0.32, 'rgba(255,160,60,0.18)');
+  r.addColorStop(0.62, 'rgba(15,138,128,0.10)'); r.addColorStop(1, 'rgba(3,20,24,0)');
+  ctx.fillStyle = r; ctx.fillRect(0, 0, w, h);
+  // faint sun rays
+  ctx.save(); ctx.translate(w * 0.53, h * 0.42);
+  for (let i = 0; i < 18; i++) {
+    ctx.rotate(Math.PI * 2 / 18);
+    const rg = ctx.createLinearGradient(0, 0, 0, -w * 0.62);
+    rg.addColorStop(0, 'rgba(255,206,110,0.11)'); rg.addColorStop(1, 'rgba(255,206,110,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(0, -w * 0.62); ctx.lineTo(10, 0); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // vignette
+  const v = ctx.createRadialGradient(w / 2, h / 2, w * 0.32, w / 2, h / 2, w * 0.78);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(1,10,12,0.62)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+});
+scene.background = bgTex;
+
+// ---- lights ----
+scene.add(new THREE.HemisphereLight(0xfff1d4, 0x08383a, 1.5));
+const key = new THREE.DirectionalLight(0xfff2d8, 2.7); key.position.set(90, 150, 150); scene.add(key);
+const rim = new THREE.DirectionalLight(0xff9a3c, 2.3); rim.position.set(-110, 100, -130); scene.add(rim);
+const fill = new THREE.DirectionalLight(0x58d7cf, 0.65); fill.position.set(120, 50, -80); scene.add(fill);
+scene.add(new THREE.AmbientLight(0xffe6c0, 0.22));
+
+// ---- studio floor / platform ----
+const stage = new THREE.Group(); scene.add(stage);
+{
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(520, 48), toonMat(0x06282b));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -3.2; stage.add(ground);
+  const platGeo = new THREE.CylinderGeometry(45, 48.5, 3.2, 64);
+  const plat = new THREE.Mesh(platGeo, toonMat(0x0b3c3f));
+  plat.position.y = -1.6; stage.add(plat);
+  // top face slightly lighter
+  const top = new THREE.Mesh(new THREE.CircleGeometry(44.8, 64), toonMat(0x124f50));
+  top.rotation.x = -Math.PI / 2; top.position.y = 0.015; stage.add(top);
+  // gold trim rings
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(43.2, 0.85, 10, 96), toonMat(0xf0b429, { emissive: 0xff8a1a, emissiveIntensity: 0.18 }));
+  ring1.rotation.x = Math.PI / 2; ring1.position.y = 0.28; stage.add(ring1);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(34.5, 0.34, 8, 96), toonMat(0xffd96a));
+  ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.22; stage.add(ring2);
+  // radial inlay marks
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI * 2 / 24;
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.16, 0.55), toonMat(0xf0b429));
+    tick.position.set(Math.cos(a) * 39.0, 0.18, Math.sin(a) * 39.0);
+    tick.rotation.y = -a; stage.add(tick);
+  }
+  const disc = new THREE.Mesh(new THREE.RingGeometry(24, 24.6, 64), toonMat(0x0f8a80));
+  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.17; stage.add(disc);
+}
+
+// ---- camera ----
+const camera = new THREE.PerspectiveCamera(38, 1, 1, 2500);
+const VIEWS = {
+  front: { pos: [126, 92, 178], target: [0, 57, 0] },
+  back: { pos: [-108, 92, -184], target: [0, 57, 0] },
+  frontWide: { pos: [142, 108, 252], target: [0, 73, 0] },
+  frontAction: { pos: [128, 98, 226], target: [0, 64, 0] },
+  face: { pos: [64, 104, 124], target: [0, 91, 2] },
+  side: { pos: [235, 82, 28], target: [0, 58, 0] },
+};
+let currentView = 'front';
+function setView(name) {
+  const v = VIEWS[name] || VIEWS.front;
+  currentView = name;
+  camera.position.set(v.pos[0], v.pos[1], v.pos[2]);
+  camera.lookAt(v.target[0], v.target[1], v.target[2]);
+  camera.updateProjectionMatrix();
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+// ---- rig ----
+const rig = createKenari3D();
+scene.add(rig.group);
+const clock = { time: 0 };
+
+function step(anim, dt, time, moveT) {
+  rig.update(anim, dt, time);
+  renderer.render(scene, camera);
+}
+function snapshotInfo() {
+  let meshes = 0, outlined = 0, sprites = 0, tris = 0;
+  const mats = new Set(), geos = new Set();
+  rig.group.traverse((o) => {
+    if (o.isMesh) {
+      meshes++; if (o.userData.isOutline) outlined++;
+      if (o.material) mats.add(o.material); if (o.geometry) geos.add(o.geometry);
+      const g = o.geometry;
+      if (g) { const c = g.index ? g.index.count : g.getAttribute('position').count; tris += c / 3; }
+    } else if (o.isSprite) sprites++;
+  });
+  rig.group.updateMatrixWorld(true);
+  // Visible-only bounds (hidden aura/halo/arrow objects excluded).
+  const box = new THREE.Box3();
+  const visit = (o, shown) => {
+    const vis = shown && o.visible;
+    if (!vis) return;
+    if ((o.isMesh || o.isSprite) && o.geometry) {
+      if (o.isSprite) box.expandByPoint(o.getWorldPosition(new THREE.Vector3()));
+      else box.expandByObject(o);
+    }
+    for (const c of o.children) visit(c, vis);
+  };
+  visit(rig.group, true);
+  const shadow = rig.group.getObjectByName('blobShadow');
+  const bow = rig.group.getObjectByName('bowPivot');
+  const arrow = rig.group.getObjectByName('fireArrow');
+  const aura = rig.group.getObjectByName('sunAura');
+  const halo = rig.group.getObjectByName('drawHalo');
+  const krisHand = rig.group.getObjectByName('krisHand');
+  const sheath = rig.group.getObjectByName('sheathedKris');
+  return {
+    meshes, outlined, sprites, materials: mats.size, geometries: geos.size, triangles: Math.round(tris),
+    bbox: { min: box.min.toArray(), max: box.max.toArray(), height: +(box.max.y - box.min.y).toFixed(2) },
+    groupPos: rig.group.position.toArray(),
+    height: rig.height,
+    shadow: shadow ? { rx: shadow.scale.x, rz: shadow.scale.y, opacity: +shadow.material.opacity.toFixed(3), y: +shadow.position.y.toFixed(2), parent: shadow.parent === rig.group } : null,
+    arrowVisible: !!(arrow && arrow.visible), arrowWorld: arrow ? arrow.getWorldPosition(new THREE.Vector3()).toArray().map(v => +v.toFixed(1)) : null,
+    auraVisible: !!(aura && aura.visible), haloVisible: !!(halo && halo.visible),
+    krisHandVisible: !!(krisHand && krisHand.visible), sheathVisible: !!(sheath && sheath.visible),
+    bowTipY: bow ? (() => { const v = new THREE.Vector3(0, 52.4, -3).applyMatrix4(bow.matrixWorld); return +v.y.toFixed(2); })() : null,
+  };
+}
+
+// step through frames; anim.attackT is held constant while time/moveT advance
+function pose(anim, opts = {}) {
+  const frames = opts.frames !== undefined ? opts.frames : 60;
+  const dt = opts.dt !== undefined ? opts.dt : 1 / 60;
+  const t0 = anim.time !== undefined ? anim.time : (clock.time || 0);
+  const m0 = anim.moveT !== undefined ? anim.moveT : t0;
+  const moveRate = opts.moveRate !== undefined ? opts.moveRate : 1;
+  let simT = t0, simM = m0;
+  for (let i = 0; i < frames; i++) {
+    simT += dt; simM += dt * moveRate;
+    const a = Object.assign({}, anim, { time: simT, t: anim.t !== undefined ? anim.t + i * dt : simT, moveT: simM });
+    rig.update(a, dt, simT);
+  }
+  clock.time = simT;
+  renderer.render(scene, camera);
+  return { time: simT, moveT: simM };
+}
+
+// ---- public harness API ----
+window.K3D = {
+  ready: false, THREE, scene, camera, renderer, rig, VIEWS,
+  setView, step, pose, render: () => renderer.render(scene, camera),
+  info: snapshotInfo,
+  setSize(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); },
+  disposeCheck() {
+    const before = rig.group.children.length;
+    const r2 = createKenari3D();
+    const n = r2.group.children.length;
+    r2.update({ state: 'ult', time: 1 }, 1 / 60, 1);
+    r2.dispose();
+    return { created: n, afterDispose: r2.group.children.length, ok: r2.group.children.length === 0, before };
+  },
+};
+
+setView('front');
+resize();
+pose({ state: 'idle', time: 0, moveT: 0 }, { frames: 70, moveRate: 0 });
+window.K3D.ready = true;
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>3D WORLD2 — DERMAGA LINTAH preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; background: #05131f; overflow: hidden; }
+    canvas { display: block; width: 1440px; height: 900px; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import { buildStage2 } from '/src/three/world_stage2.js';
+    import { toonMat, addOutline, blobShadow, G } from '/src/three/kit.js';
+
+    const W = 1440, H = 900;
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    const scene = new THREE.Scene();
+    const stage = buildStage2(scene);
+    scene.fog = new THREE.Fog(stage.fog.color, stage.fog.near, stage.fog.far);
+    scene.background = new THREE.Color(stage.background);
+
+    const camera = new THREE.PerspectiveCamera(46, W / H, 1, 9000);
+
+    // ---- dummy hero (112 tall capsule) + grunts, for readability checks ----
+    function makeDummy(h, bodyCol, accentCol, isHero) {
+      const g = new THREE.Group();
+      const r = h * 0.19, len = h - r * 2;
+      const body = new THREE.Mesh(G.capsule(r, len, 6, 12), toonMat(bodyCol));
+      body.position.y = h / 2;
+      body.castShadow = true;
+      addOutline(body, 1.07, 0x03080e);
+      g.add(body);
+      // waist sash / accent ring
+      const sash = new THREE.Mesh(G.torus(r * 1.02, 3.4, 5, 14), toonMat(accentCol, { emissive: accentCol, emissiveIntensity: 0.55 }));
+      sash.rotation.x = Math.PI / 2; sash.position.y = h * 0.44;
+      g.add(sash);
+      // headband ring
+      const band = new THREE.Mesh(G.torus(r * 0.72, 2.6, 5, 12), toonMat(accentCol, { emissive: accentCol, emissiveIntensity: 0.6 }));
+      band.rotation.x = Math.PI / 2; band.position.y = h * 0.84; band.scale.set(1, 1, 1.15);
+      g.add(band);
+      // blade-like silhouette marker for hero
+      if (isHero) {
+        const blade = new THREE.Mesh(G.box(5, h * 0.95, 12), toonMat(0xbfd8e2, { emissive: 0x28566b, emissiveIntensity: 0.5 }));
+        blade.position.set(r + 8, h * 0.55, -4); blade.rotation.z = -0.22; blade.castShadow = true;
+        addOutline(blade, 1.08, 0x03080e);
+        g.add(blade);
+      }
+      const sh = blobShadow(h * 0.36, h * 0.15, 0.4, 0.7);
+      g.add(sh);
+      return g;
+    }
+    const hero = makeDummy(112, 0x1b2a3a, 0x37e6e0, true);
+    scene.add(hero);
+    const grunts = [
+      makeDummy(78, 0x121b26, 0xff4d8d, false),
+      makeDummy(78, 0x121b26, 0xffb347, false),
+    ];
+    grunts.forEach((g) => scene.add(g));
+
+    const VIEWS = {
+      gameplay: { pos: [1100, 560, 1500], look: [1100, 70, 520], fov: 46, hero: [1100, 980], grunts: [[950, 880], [1250, 1016]] },
+      overview: { pos: [1100, 760, 1900], look: [1100, 0, 650], fov: 55, hero: [1100, 980], grunts: [[950, 880], [1250, 1016]] },
+      east: { pos: [1700, 560, 1440], look: [1700, 70, 820], fov: 46, hero: [1700, 900], grunts: [[1560, 810], [1842, 958]] },
+      // extra diagnostic views (west dock edge + sea/tugboat, south border)
+      west: { pos: [140, 560, 1400], look: [140, 70, 780], fov: 46, hero: [140, 860], grunts: [[-20, 770], [300, 930]] },
+      south: { pos: [1100, 560, 1890], look: [1100, 70, 1270], fov: 46, hero: [1100, 1350], grunts: [[940, 1260], [1260, 1400]] },
+      boat: { pos: [60, 230, 1180], look: [-560, 40, 560], fov: 50, hero: [140, 860], grunts: [[-20, 770], [300, 930]] },
+    };
+    function placeDummies(v) {
+      hero.position.set(v.hero[0], 0, v.hero[1]);
+      grunts.forEach((g, i) => g.position.set(v.grunts[i][0], 0, v.grunts[i][1]));
+    }
+    function setView(name) {
+      const v = VIEWS[name] || VIEWS.gameplay;
+      camera.fov = v.fov; camera.position.set(...v.pos); camera.lookAt(...v.look);
+      camera.aspect = W / H; camera.updateProjectionMatrix();
+      placeDummies(v);
+      return name;
+    }
+    let lastView = 'gameplay';
+    function show(name, time = 3.4) {
+      lastView = name;
+      setView(name);
+      stage.update(1 / 60, time);
+      renderer.render(scene, camera);
+      return { view: name, time };
+    }
+    function info() {
+      const r = renderer.info.render;
+      return {
+        calls: r.calls, triangles: r.triangles, points: r.points, lines: r.lines,
+        geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+      };
+    }
+    function perfUpdate(iters = 600) {
+      const t0 = performance.now();
+      for (let i = 0; i < iters; i++) stage.update(1 / 60, 3.4 + i / 60);
+      const t1 = performance.now();
+      stage.update(1 / 60, 3.4);
+      return (t1 - t0) / iters;
+    }
+    function perfRender(frames = 60, flush = false) {
+      const gl = renderer.getContext();
+      // warm up
+      stage.update(1 / 60, 3.4); renderer.render(scene, camera);
+      if (flush) gl.finish();
+      const t0 = performance.now();
+      for (let i = 0; i < frames; i++) {
+        stage.update(1 / 60, 3.4 + i / 60);
+        renderer.render(scene, camera);
+        if (flush) gl.finish();
+      }
+      const t1 = performance.now();
+      return (t1 - t0) / frames;
+    }
+
+    // initial paint
+    show('gameplay', 3.4);
+
+    window.__stage = {
+      ready: true, THREE, stage, renderer, scene, camera, hero, grunts,
+      VIEWS, show, setView, info, perfUpdate, perfRender,
+      state() { return { view: lastView, fog: stage.fog, background: stage.background }; },
+      api() { return { keys: Object.keys(stage).sort(), groupChildren: stage.group.children.length, isInScene: stage.group.parent === scene }; },
+    };
+  </script>
+</body>
+</html>

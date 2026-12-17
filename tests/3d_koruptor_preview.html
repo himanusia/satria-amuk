@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>SANG KORUPTOR — 3D Boss Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23150d1f'/%3E%3Ccircle cx='8' cy='8' r='5' fill='%23f6b93b'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; padding: 0; background: #120b1b; overflow: hidden; }
+  body { font-family: "Avenir Next", system-ui, -apple-system, sans-serif; color: #f4e8d2; width: 100vw; height: 100vh; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #title { position: absolute; left: 34px; top: 28px; }
+  #title .kicker { font-size: 12px; letter-spacing: .32em; color: #f6b93b; font-weight: 800; text-transform: uppercase; }
+  #title h1 { margin: 6px 0 2px; font-family: Impact, "Arial Black", sans-serif; font-weight: 900;
+    font-size: 46px; letter-spacing: .04em; line-height: 1;
+    background: linear-gradient(180deg, #fff3c8 0%, #ffd24a 45%, #e0901e 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 3px 0 #1a0e0a) drop-shadow(0 0 18px rgba(246,185,59,.35)); }
+  #title .sub { font-size: 13px; letter-spacing: .14em; color: #cbb8d8; font-weight: 600; }
+  #stat { position: absolute; right: 30px; top: 30px; text-align: right; font: 600 12px/1.65 ui-monospace, Menlo, monospace;
+    color: #b9a4cc; letter-spacing: .04em; }
+  #stat b { color: #ffd24a; }
+  #animlbl { position: absolute; left: 34px; bottom: 28px; }
+  #animlbl .tag { font-size: 11px; letter-spacing: .3em; color: #b9a4cc; font-weight: 700; }
+  #animlbl .val { margin-top: 4px; font-family: Impact, "Arial Black", sans-serif; font-size: 32px; letter-spacing: .06em;
+    color: #fff3c8; text-shadow: 0 3px 0 #1a0e0a, 0 0 16px rgba(226,59,46,.5); text-transform: uppercase; }
+  #hint { position: absolute; right: 30px; bottom: 30px; font-size: 11px; letter-spacing: .12em; color: #8f7ea3; }
+  #vig { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 52%, rgba(10,6,16,.62) 100%); }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="title">
+    <div class="kicker">SATRIA AMUK · 3D BOSS STUDIO</div>
+    <h1>SANG KORUPTOR</h1>
+    <div class="sub">FASE 1 — MUSUH TERAKHIR RAKYAT</div>
+  </div>
+  <div id="stat"></div>
+  <div id="animlbl"><div class="tag">ANIMASI</div><div class="val" id="animval">IDLE</div></div>
+  <div id="hint">SPACE = live demo · 1–9 = pose</div>
+</div>
+<div id="vig"></div>
+<script type="module">
+import * as THREE from 'three';
+import { createKoruptor3D } from '../src/three/models_boss_koruptor.js';
+import { mulberry32, glowSprite, glowTexture, canvasTexture, clamp } from '../src/three/kit.js';
+
+const W = window.innerWidth, H = window.innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.domElement.id = 'c';
+document.body.appendChild(renderer.domElement);
+
+// ---- palace studio ---------------------------------------------------------
+const BG = '#150d20';
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 680, 1750);
+
+const camera = new THREE.PerspectiveCamera(31, W / H, 1, 5000);
+const CAM_POS = [196, 138, 508], CAM_LOOK = [6, 112, 0];
+camera.position.set(...CAM_POS);
+camera.lookAt(...CAM_LOOK);
+
+// lights: warm gold key, violet + crimson rims, low gold fill
+scene.add(new THREE.HemisphereLight(0xffe9c8, 0x281638, 0.84));
+const key = new THREE.DirectionalLight(0xfff1d8, 1.52); key.position.set(180, 320, 330); scene.add(key);
+const rim = new THREE.DirectionalLight(0x9a5cff, 1.35); rim.position.set(-240, 210, -200); scene.add(rim);
+const rim2 = new THREE.DirectionalLight(0xff5c3a, 0.62); rim2.position.set(250, 110, -170); scene.add(rim2);
+const fill = new THREE.DirectionalLight(0xffd9a0, 0.32); fill.position.set(-90, 60, 240); scene.add(fill);
+
+function grad(steps) {
+  const data = new Uint8Array(steps);
+  const tex = new THREE.DataTexture(data, steps.length, 1, THREE.RedFormat);
+  tex.minFilter = THREE.NearestFilter; tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false; tex.needsUpdate = true;
+  return tex;
+}
+const gDark = grad([70, 104, 150, 205]);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(1600, 72), new THREE.MeshToonMaterial({ color: 0x221534, gradientMap: gDark }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+// floor dais + gold inlays
+const dais = new THREE.Mesh(new THREE.CircleGeometry(128, 56), new THREE.MeshToonMaterial({ color: 0x2e1c42, gradientMap: gDark }));
+dais.rotation.x = -Math.PI / 2; dais.position.y = 0.22; scene.add(dais);
+const goldFlat = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
+const ring = (ri, ro, color, op, y) => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(ri, ro, 96), goldFlat(color, op));
+  m.rotation.x = -Math.PI / 2; m.position.y = y; scene.add(m); return m;
+};
+ring(124, 129, 0xb07a16, 1, 0.34);
+ring(146, 153, 0xf6b93b, 0.95, 0.36);
+ring(157, 161, 0x9c1f1a, 0.9, 0.36);
+ring(166, 168.5, 0xffd24a, 0.7, 0.36);
+ring(300, 308, 0xb07a16, 0.85, 0.36);
+ring(330, 334, 0x9c1f1a, 0.75, 0.36);
+ring(470, 482, 0x6b4a8f, 0.55, 0.36);
+for (let i = 0; i < 20; i++) {
+  const a = (i / 20) * Math.PI * 2;
+  const spoke = new THREE.Mesh(new THREE.PlaneGeometry(5, 134), goldFlat(i % 2 ? 0x8a5f1c : 0x6b4a8f, 0.65));
+  spoke.rotation.x = -Math.PI / 2; spoke.rotation.z = -a;
+  spoke.position.set(Math.cos(a) * 236, 0.34, Math.sin(a) * 236);
+  scene.add(spoke);
+}
+
+// palace columns in the fog behind
+const colMat = new THREE.MeshToonMaterial({ color: 0x33204c, gradientMap: gDark });
+const colMat2 = new THREE.MeshToonMaterial({ color: 0x241638, gradientMap: gDark });
+const colGold = new THREE.MeshToonMaterial({ color: 0xa87a22, gradientMap: gDark });
+for (const cx of [-640, -430, -218, 218, 430, 640]) {
+  const cz = -350 - Math.abs(cx) * 0.16;
+  const g = new THREE.Group(); g.position.set(cx, 0, cz); scene.add(g);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(94, 30, 94), colMat2); base.position.y = 15; g.add(base);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(25, 30, 530, 12), colMat); shaft.position.y = 295; g.add(shaft);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(92, 26, 92), colGold); cap.position.y = 572; g.add(cap);
+  const band1 = new THREE.Mesh(new THREE.CylinderGeometry(31, 31, 12, 12), colGold); band1.position.y = 500; g.add(band1);
+  const band2 = new THREE.Mesh(new THREE.TorusGeometry(29, 4.5, 6, 14), colGold); band2.rotation.x = Math.PI / 2; band2.position.y = 36; g.add(band2);
+}
+
+// crimson palace banners with gold trim
+const bannerTex = canvasTexture(128, 384, (ctx, w, h) => {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#8f1b1d'); g.addColorStop(0.55, '#6e1116'); g.addColorStop(1, '#4a0a10');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#f6b93b'; ctx.lineWidth = 7; ctx.strokeRect(8, 8, w - 16, h - 16);
+  ctx.strokeStyle = 'rgba(255,210,74,.45)'; ctx.lineWidth = 2; ctx.strokeRect(17, 17, w - 34, h - 34);
+  // gold eye sigil
+  ctx.save(); ctx.translate(w / 2, 150);
+  ctx.fillStyle = '#ffd24a';
+  ctx.beginPath(); ctx.moveTo(-40, 0); ctx.quadraticCurveTo(0, -34, 40, 0); ctx.quadraticCurveTo(0, 34, -40, 0); ctx.fill();
+  ctx.fillStyle = '#8f1b1d'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2a1838'; ctx.beginPath(); ctx.ellipse(0, 0, 5.5, 14, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, 48, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  // chevrons
+  ctx.strokeStyle = 'rgba(255,210,74,.6)'; ctx.lineWidth = 5;
+  for (let i = 0; i < 3; i++) {
+    const y = 268 + i * 26;
+    ctx.beginPath(); ctx.moveTo(26, y); ctx.lineTo(w / 2, y + 22); ctx.lineTo(w - 26, y); ctx.stroke();
+  }
+  // fringe
+  ctx.fillStyle = '#f6b93b';
+  for (let x = 12; x < w - 8; x += 13) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 6.5, 16); ctx.lineTo(x + 13, 0); ctx.fill(); }
+});
+for (const [bx, by, bz] of [[-540, 315, -470], [352, 330, -420]]) {
+  const bm = new THREE.Mesh(new THREE.PlaneGeometry(104, 300), new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide }));
+  bm.position.set(bx, by, bz); bm.rotation.y = bx < 0 ? 0.26 : -0.24; scene.add(bm);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 136, 8), colGold);
+  rod.rotation.z = Math.PI / 2; rod.position.set(bx, by + 152, bz); scene.add(rod);
+}
+
+// backdrop glows + palace haze
+const bgViolet = glowSprite(0x6d2fa8, 720, 0.55); bgViolet.position.set(0, 190, -460); scene.add(bgViolet);
+const bgCrimson = glowSprite(0xc22a28, 520, 0.28); bgCrimson.position.set(0, 50, -450); scene.add(bgCrimson);
+const bgGold = glowSprite(0xffb347, 320, 0.34); bgGold.position.set(0, 190, -470); scene.add(bgGold);
+
+// floating dust motes (gold & violet)
+const rnd = mulberry32(7);
+for (let i = 0; i < 30; i++) {
+  const gold = i % 3 !== 0;
+  const s = glowSprite(gold ? 0xffd24a : 0xa35bff, 5 + rnd() * 9, 0.35 + rnd() * 0.4);
+  s.position.set((rnd() - 0.5) * 760, 20 + rnd() * 330, -330 + rnd() * 400);
+  scene.add(s);
+}
+
+// ---- the boss --------------------------------------------------------------
+const rig = createKoruptor3D();
+scene.add(rig.group);
+
+const statEl = document.getElementById('stat');
+const animEl = document.getElementById('animval');
+let simTime = 0.35, live = false, liveIdx = 0, liveT = 0;
+let e = { anim: 'idle', animT: 0, attackKind: '', state: 'idle', phase: 1, enraged: false, exposedT: 0 };
+
+function probe() {
+  scene.updateMatrixWorld(true);
+  const out = {};
+  for (const [key, name] of [['gavel', 'gavelHead'], ['keris', 'kerisBlade'], ['head', 'head'], ['crown', 'crown'], ['emblem', 'emblem']]) {
+    const o = rig.group.getObjectByName(name);
+    if (o) { const v = new THREE.Vector3(); o.getWorldPosition(v); out[key] = [+v.x.toFixed(1), +v.y.toFixed(1), +v.z.toFixed(1)]; }
+  }
+  const sh = rig.group.children.find((c) => c.userData && c.userData.isBlobShadow);
+  out.shadowOpacity = sh ? sh.material.opacity : null;
+  out.shadowScale = sh ? [+sh.scale.x.toFixed(1), +sh.scale.y.toFixed(1)] : null;
+  const cr = rig.group.getObjectByName('crown'), em = rig.group.getObjectByName('emblem'), hl = rig.group.getObjectByName('halo');
+  out.crownScale = cr ? +cr.scale.x.toFixed(3) : null;
+  out.emblemScale = em ? +em.scale.x.toFixed(3) : null;
+  out.haloOn = hl ? hl.children.some((c) => c.visible) : null;
+  return out;
+}
+
+function countInfo() {
+  let meshes = 0, outlines = 0, sprites = 0, tris = 0;
+  rig.group.traverse((o) => {
+    if (o.isSprite) { sprites++; return; }
+    if (o.isMesh) {
+      meshes++;
+      if (o.userData.isOutline) outlines++;
+      const g = o.geometry, n = g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0);
+      tris += n / 3;
+    }
+  });
+  return { meshes, outlines, sprites, tris: Math.round(tris) };
+}
+const INFO = countInfo();
+function bake(extra) {
+  const i = renderer.info.render;
+  return Object.assign({}, INFO, { calls: i.calls, frameTris: i.triangles }, extra || {});
+}
+function render() {
+  renderer.render(scene, camera);
+  const i = renderer.info.render;
+  statEl.innerHTML = `MESH <b>${INFO.meshes}</b> · OUTLINE <b>${INFO.outlines}</b> · SPRITE <b>${INFO.sprites}</b><br>` +
+    `TRIS <b>${INFO.tris}</b> · DRAW CALLS <b>${i.calls}</b> · FPS live`;
+}
+
+function snap(spec = {}) {
+  live = false;
+  e = {
+    anim: spec.anim || 'idle', animT: spec.animT !== undefined ? spec.animT : 1, attackKind: spec.attackKind || '',
+    state: spec.anim || 'idle', phase: 1, enraged: !!spec.enraged, exposedT: spec.exposedT || 0,
+  };
+  const steps = spec.steps !== undefined ? spec.steps : 52, dt = 1 / 30;
+  for (let i = 0; i < steps; i++) { simTime += dt; rig.update(e, simTime, dt); }
+  if (spec.close === 'face') { camera.position.set(118, 172, 236); camera.lookAt(0, 156, 8); }
+  else if (spec.close === 'full') { camera.position.set(110, 124, 370); camera.lookAt(4, 104, 0); }
+  else { camera.position.set(...CAM_POS); camera.lookAt(...CAM_LOOK); }
+  render();
+  animEl.textContent = spec.label || ((e.anim + (e.attackKind ? ' · ' + e.attackKind : '')).toUpperCase());
+  return { probe: probe(), info: bake({ label: animEl.textContent }) };
+}
+
+function checkApi() {
+  const g = rig.group;
+  const res = {
+    isGroup: !!(g && g.isGroup), height: rig.height, update: typeof rig.update, dispose: typeof rig.dispose,
+    shadow: probe().shadowScale, shadowOpacity: probe().shadowOpacity, movedGroup: false,
+  };
+  const p0 = g.position.clone();
+  // run through several anims and confirm group transform is never touched
+  for (const a of [{ anim: 'walk', animT: 0.3 }, { anim: 'attack', attackKind: 'gavel', animT: 0.4 }, { anim: 'roar', animT: 0.6 }, { anim: 'spawn', animT: 0.3 }]) {
+    for (let i = 0; i < 12; i++) { simTime += 1 / 30; rig.update(Object.assign({ attackKind: '', enraged: false }, a), simTime, 1 / 30); }
+    if (g.position.distanceTo(p0) > 1e-9 || g.rotation.x !== 0 || g.rotation.y !== 0 || g.rotation.z !== 0 || g.scale.x !== 1) res.movedGroup = true;
+  }
+  // dispose lifecycle on a throwaway second rig
+  const r2 = createKoruptor3D();
+  scene.add(r2.group);
+  r2.update({ anim: 'idle', animT: 0 }, 1.0, 1 / 30);
+  const added = r2.group.parent === scene;
+  const meshes2 = (() => { let n = 0; r2.group.traverse((o) => { if (o.isMesh) n++; }); return n; })();
+  r2.dispose();
+  res.disposeTest = { added, removed: r2.group.parent === null, meshes: meshes2 };
+  return res;
+}
+
+// live demo cycle for interactivity (not used by the test)
+const DEMO = [
+  ['idle', 2.2, {}], ['walk', 2.4, {}], ['windup', 1.0, { attackKind: 'gavel' }], ['attack', 0.7, { attackKind: 'gavel' }],
+  ['idle', 1.4, {}], ['windup', 1.0, { attackKind: 'bribes' }], ['attack', 0.8, { attackKind: 'cast' }],
+  ['roar', 2.2, {}], ['attack', 0.7, { attackKind: 'charge' }], ['stagger', 1.8, {}], ['spawn', 1.5, {}],
+];
+function setLive(on) { live = !!on; liveIdx = 0; liveT = 0; }
+let lastNow = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000)); lastNow = now;
+  if (live) {
+    const [anim, dur, extra] = DEMO[liveIdx];
+    liveT += dt;
+    const at = clamp(liveT / dur, 0, 1);
+    e = Object.assign({ anim, animT: at, attackKind: '', state: anim, phase: 1, enraged: false, exposedT: 0 }, extra);
+    if (liveT >= dur) { liveIdx = (liveIdx + 1) % DEMO.length; liveT = 0; }
+    simTime += dt; rig.update(e, simTime, dt);
+    animEl.textContent = (anim + (extra.attackKind ? ' · ' + extra.attackKind : '')).toUpperCase();
+    render();
+  }
+  requestAnimationFrame(tick);
+}
+render();
+requestAnimationFrame(tick);
+
+window.addEventListener('keydown', (ev) => {
+  if (ev.code === 'Space') { ev.preventDefault(); setLive(!live); }
+  const keys = { Digit1: ['idle'], Digit2: ['walk'], Digit3: ['windup', { attackKind: 'gavel' }], Digit4: ['attack', { attackKind: 'gavel', animT: 0.36 }],
+    Digit5: ['windup', { attackKind: 'bribes' }], Digit6: ['attack', { attackKind: 'cast', animT: 0.34 }], Digit7: ['attack', { attackKind: 'charge', animT: 0.5 }],
+    Digit8: ['roar', { animT: 0.65 }], Digit9: ['stagger', { animT: 0.5 }] };
+  if (keys[ev.code]) { const [anim, ex] = keys[ev.code]; snap(Object.assign({ anim }, ex || {})); }
+});
+
+window.KP = {
+  THREE, rig, scene, camera, renderer, snap, probe, checkApi, setLive,
+  info: () => bake({ live }),
+  get e() { return e; },
+};
+</script>
+</body>
+</html>

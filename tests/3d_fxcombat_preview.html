@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>3D FX-COMBAT preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #05070c; }
+    canvas#c { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import { canvasTexture, mulberry32, toonMat, addOutline, blobShadow } from '/src/three/kit.js';
+    import { CombatFX3D } from '/src/three/fx_combat.js';
+
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05070c);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 1, 9000);
+    camera.position.set(1100, 560, 1500);
+    camera.lookAt(1100, 70, 650);
+
+    // --- Lighting (for dummies/ground only; FX are unlit) ---
+    scene.add(new THREE.HemisphereLight(0x9fb4d8, 0x1b1418, 1.35));
+    const key = new THREE.DirectionalLight(0xffe4c0, 1.5);
+    key.position.set(500, 1200, 1500);
+    key.target.position.set(1100, 0, 650);
+    scene.add(key, key.target);
+    const rim = new THREE.DirectionalLight(0x6fa8ff, 0.5);
+    rim.position.set(1900, 600, 900);
+    rim.target.position.set(1100, 0, 700);
+    scene.add(rim, rim.target);
+
+    // --- Dim stone ground with tile grid + medallion ---
+    const groundTex = canvasTexture(1024, 768, (ctx, w, h) => {
+      const rng = mulberry32(7331);
+      ctx.fillStyle = '#141922';
+      ctx.fillRect(0, 0, w, h);
+      // stone tiles
+      const cell = 48;
+      for (let y = 0; y < h; y += cell) {
+        for (let x = 0; x < w; x += cell) {
+          const v = 0.06 + rng() * 0.07;
+          const tint = rng();
+          const r = Math.round(24 + v * 70 + tint * 6);
+          const g = Math.round(30 + v * 78);
+          const b = Math.round(40 + v * 92);
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillRect(x, y, cell - 2, cell - 2);
+          if (rng() < 0.28) {
+            ctx.fillStyle = 'rgba(255,255,255,0.025)';
+            ctx.fillRect(x + 3, y + 3, cell - 8, 3);
+          }
+        }
+      }
+      // grout lines
+      ctx.strokeStyle = 'rgba(4,6,10,0.75)';
+      ctx.lineWidth = 3;
+      for (let x = 0; x <= w; x += cell) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y <= h; y += cell) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      // subtle moss / wear blotches
+      for (let i = 0; i < 70; i++) {
+        const x = rng() * w, y = rng() * h, r = 18 + rng() * 55;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        const dark = rng() < 0.6;
+        g.addColorStop(0, dark ? 'rgba(0,0,0,0.16)' : 'rgba(110,140,170,0.05)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      // medallion
+      const cx = w / 2, cy = h / 2, R = 205;
+      ctx.save();
+      ctx.translate(cx, cy);
+      const line = (color, width) => { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); };
+      // outer rings
+      for (const [rr, lw, col] of [[R, 7, 'rgba(168,132,74,0.45)'], [R - 16, 2.5, 'rgba(205,170,100,0.35)'], [R - 44, 4, 'rgba(120,102,72,0.42)'], [R * 0.56, 3.5, 'rgba(138,116,80,0.42)'], [R * 0.26, 3, 'rgba(190,152,88,0.4)']]) {
+        ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); line(col, lw);
+      }
+      // 16 ticks
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (R - 40), Math.sin(a) * (R - 40));
+        ctx.lineTo(Math.cos(a) * (R - 8), Math.sin(a) * (R - 8));
+        line(i % 2 ? 'rgba(160,125,70,0.32)' : 'rgba(200,165,95,0.5)', i % 2 ? 3 : 5);
+      }
+      // eight-point star
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * Math.PI * 2 + Math.PI / 8;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * R * 0.55, Math.sin(a) * R * 0.55);
+        ctx.lineTo(Math.cos(a + Math.PI / 8) * R * 0.3, Math.sin(a + Math.PI / 8) * R * 0.3);
+        ctx.closePath();
+        ctx.fillStyle = i % 2 ? 'rgba(90,72,45,0.22)' : 'rgba(35,45,60,0.3)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * R * 0.55, Math.sin(a) * R * 0.55);
+        ctx.lineTo(Math.cos(a + Math.PI / 8) * R * 0.3, Math.sin(a + Math.PI / 8) * R * 0.3);
+        line('rgba(190,152,88,0.4)', 2.5);
+      }
+      // faint inner cyan-tinged rune ring
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.8, 0, Math.PI * 2);
+      line('rgba(90,150,170,0.2)', 2);
+      // center emblem
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2 - Math.PI / 2;
+        const px = Math.cos(a) * R * 0.18, py = Math.sin(a) * R * 0.18;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); line('rgba(210,172,100,0.5)', 3.5);
+      ctx.restore();
+    }, { anisotropy: 8 });
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(3000, 2200),
+      new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.97, metalness: 0.0 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(1100, 0, 820);
+    scene.add(ground);
+
+    // Distant continuation floor (plain repeat tiles, no repeated medallions).
+    const farTex = canvasTexture(256, 256, (ctx, w, h) => {
+      const rng = mulberry32(991);
+      ctx.fillStyle = '#10141c'; ctx.fillRect(0, 0, w, h);
+      const c = 64;
+      for (let y = 0; y < h; y += c) for (let x = 0; x < w; x += c) {
+        const v = 0.05 + rng() * 0.06;
+        ctx.fillStyle = `rgb(${Math.round(20 + v * 60)},${Math.round(26 + v * 70)},${Math.round(36 + v * 84)})`;
+        ctx.fillRect(x + 2, y + 2, c - 4, c - 4);
+      }
+      ctx.strokeStyle = 'rgba(4,6,10,0.8)'; ctx.lineWidth = 4;
+      for (let i = 0; i <= w; i += c) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+      }
+    }, { repeat: [16, 16] });
+    const farFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(9000, 9000),
+      new THREE.MeshBasicMaterial({ map: farTex, color: 0x7e8898 })
+    );
+    farFloor.rotation.x = -Math.PI / 2;
+    farFloor.position.set(1100, -1.5, 300);
+    scene.add(farFloor);
+
+    // --- Capsule dummies for context ---
+    function makeDummy(x, z, opts = {}) {
+      const s = opts.scale || 1;
+      const torsoCol = opts.torso ?? 0x443a4a;
+      const padCol = opts.pad ?? 0x2c2633;
+      const headCol = opts.head ?? 0x6b5660;
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.y = opts.rot ?? Math.PI;
+      const shadow = blobShadow(36 * s, 15 * s, 0.46, 1.2);
+      shadow.position.x = 0; shadow.position.z = 0;
+      g.add(shadow);
+      const ink = 0x0a0b10;
+      // legs
+      const legMat = toonMat(0x24202c);
+      for (const sx of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(11 * s, 30 * s, 13 * s), legMat);
+        leg.position.set(sx * 9 * s, 15 * s, 0);
+        addOutline(leg, 1.08, ink);
+        g.add(leg);
+      }
+      // torso capsule
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(18 * s, 28 * s, 4, 10), toonMat(torsoCol));
+      torso.position.set(0, 50 * s, 0);
+      addOutline(torso, 1.06, ink);
+      g.add(torso);
+      // shoulder pads
+      for (const sx of [-1, 1]) {
+        const pad = new THREE.Mesh(new THREE.SphereGeometry(12 * s, 10, 8), toonMat(padCol));
+        pad.scale.set(1.15, 0.8, 1.0);
+        pad.position.set(sx * 23 * s, 66 * s, 0);
+        addOutline(pad, 1.08, ink);
+        g.add(pad);
+      }
+      // head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(12.5 * s, 12, 9), toonMat(headCol));
+      head.position.set(0, 88 * s, 0);
+      addOutline(head, 1.08, ink);
+      g.add(head);
+      // accent sash / belt
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(18.5 * s, 19.5 * s, 7 * s, 12), toonMat(opts.accent ?? 0xb08a3e));
+      belt.position.set(0, 36 * s, 0);
+      addOutline(belt, 1.06, ink);
+      g.add(belt);
+      if (opts.hero) {
+        // red scarf/cape + crest
+        const crest = new THREE.Mesh(new THREE.BoxGeometry(7 * s, 18 * s, 16 * s), toonMat(0xd7a13e));
+        crest.position.set(0, 101 * s, -1 * s);
+        addOutline(crest, 1.12, ink);
+        g.add(crest);
+        const scarf = new THREE.Mesh(new THREE.BoxGeometry(20 * s, 26 * s, 5 * s), toonMat(0xa12e2a));
+        scarf.position.set(0, 66 * s, -15 * s);
+        scarf.rotation.x = 0.25;
+        addOutline(scarf, 1.08, ink);
+        g.add(scarf);
+      }
+      scene.add(g);
+      return g;
+    }
+
+    makeDummy(1120, 862, { scale: 1.12, torso: 0x8a3a2f, pad: 0xd7a13e, head: 0xc79672, accent: 0xe0b24c, hero: true, rot: Math.PI });
+    makeDummy(775, 700, { scale: 0.95 });
+    makeDummy(1000, 675, { scale: 1.0, torso: 0x4b3340 });
+    makeDummy(1300, 690, { scale: 0.96, torso: 0x3c3a48 });
+    makeDummy(1445, 780, { scale: 1.0, torso: 0x46364a });
+    makeDummy(665, 845, { scale: 0.92, torso: 0x3e3644 });
+    makeDummy(1245, 860, { scale: 0.98, torso: 0x4a3540 });
+    makeDummy(1160, 720, { scale: 0.94, torso: 0x3b3948 });
+    makeDummy(900, 918, { scale: 0.95, torso: 0x443648 });
+    // Boss silhouette at the laser muzzle (context only)
+    makeDummy(1100, 990, { scale: 1.28, torso: 0x5a2430, pad: 0x241a22, head: 0x7a2d2a, accent: 0xc93a2a, rot: Math.PI });
+
+    // --- FX manager + deterministic harness ---
+    const state = { fx: null, clock: 0, auto: false, raf: 0, last: 0 };
+    let lastRender = { calls: 0, triangles: 0, points: 0, lines: 0 };
+
+    function render() {
+      renderer.render(scene, camera);
+      const r = renderer.info.render;
+      lastRender = { calls: r.calls, triangles: r.triangles, points: r.points, lines: r.lines };
+    }
+
+    function reset() {
+      if (state.fx) state.fx.dispose();
+      state.fx = new CombatFX3D(scene, null);
+      state.clock = 0;
+      render();
+    }
+
+    function advance(sec, step = 1 / 120) {
+      let left = Math.max(0, sec);
+      while (left > 1e-9) {
+        const d = Math.min(step, left);
+        state.clock += d;
+        state.fx.update(d, state.clock);
+        left -= d;
+      }
+      render();
+    }
+
+    function stats() {
+      const m = renderer.info.memory;
+      return {
+        clock: +state.clock.toFixed(3),
+        active: state.fx ? state.fx.activeCount : -1,
+        fx: state.fx ? state.fx.stats() : null,
+        render: lastRender,
+        memory: { geometries: m.geometries, textures: m.textures },
+      };
+    }
+
+    // --- Scripted groups ---
+    function spawnSlashes() {
+      const fx = state.fx;
+      fx.slash({ x: 745, z: 755, y: 14, angle: 2.65, arc: 1.9, reach: 145, color: 0xffd24a, sweep: 1, style: 'slash', life: 0.24 });
+      fx.slash({ x: 955, z: 668, y: 14, angle: 0.12, arc: 1.6, reach: 142, color: 0x6fe8ff, sweep: -1, style: 'claw', life: 0.26 });
+      fx.slash({ x: 1205, z: 760, y: 14, angle: 1.15, arc: 1.9, reach: 158, color: 0xffb347, sweep: 1, style: 'spin', life: 0.3 });
+      fx.slash({ x: 880, z: 852, y: 14, angle: 0.28, arc: 1.5, reach: 145, color: 0xffe27a, sweep: 1, style: 'kick', life: 0.24 });
+      fx.slash({ x: 1438, z: 705, y: 14, angle: -0.62, arc: 2.0, reach: 146, color: 0xff5326, sweep: -1, style: 'enemy', life: 0.26 });
+      fx.slash({ x: 1325, z: 880, y: 14, angle: 2.42, arc: 2.2, reach: 170, color: 0x8fe3ff, sweep: 1, style: 'heavy', life: 0.28 });
+      fx.lineslash({ x: 700, z: 880, angle: -0.26, len: 190, width: 104, color: 0xffd24a, style: 'thrust', life: 0.27 });
+      fx.lineslash({ x: 1105, z: 900, angle: 0.62, len: 232, width: 112, color: 0x8fe6ff, style: 'heavy', life: 0.29 });
+      fx.lineslash({ x: 1452, z: 800, angle: -0.22, len: 255, width: 98, color: 0xc59bff, style: 'spear', life: 0.29 });
+      fx.ring({ x: 1035, z: 752, r: 24, maxR: 190, color: 0xffd24a, width: 10, life: 0.38, y: 4 });
+      fx.ring({ x: 755, z: 800, r: 20, maxR: 145, color: 0x7fe6ff, width: 8, life: 0.34 });
+      fx.flash({ x: 1075, y: 98, z: 692, r: 112, color: 0xffd24a, life: 0.23 });
+      fx.flash({ x: 1452, y: 74, z: 758, r: 92, color: 0xff5326, life: 0.23 });
+    }
+
+    function spawnZones() {
+      const fx = state.fx;
+      fx.zone({ shape: 'circle', x: 695, z: 770, r: 130, color: 0xff5136, dur: 0.72 });
+      fx.zone({ shape: 'cone', x: 1245, z: 885, angle: Math.PI + 0.2, r: 275, arc: 1.15, color: 0xff6a2a, dur: 0.72 });
+      fx.zone({ shape: 'line', x: 968, z: 936, angle: Math.PI + 0.12, len: 315, width: 128, color: 0xff9433, dur: 0.72 });
+    }
+
+    function spawnPillars() {
+      const fx = state.fx;
+      fx.pillar({ x: 790, z: 790, r: 92, delay: 0.80, color: 0xffb13b });
+      fx.pillar({ x: 1040, z: 770, r: 110, delay: 0.95, color: 0xffa435 });
+      fx.pillar({ x: 1310, z: 780, r: 96, delay: 1.10, color: 0xffb13b });
+    }
+
+    function spawnLaser() {
+      state.fx.laser({
+        x: 1100, z: 982,
+        angle0: Math.PI - 0.55, angle1: Math.PI + 0.55,
+        dur: 1.58, activeFrom: 0.26, width: 122, len: 1260, color: 0xffd24a,
+      });
+    }
+
+    // --- API / lifecycle self-test with a mock particle system ---
+    function apiSelfTest() {
+      const out = { ok: true, checks: [], bursts: 0 };
+      const check = (name, cond) => { out.checks.push({ name, ok: !!cond }); if (!cond) out.ok = false; };
+      const sc = new THREE.Scene();
+      const mock = { burst() { out.bursts++; } };
+      const fx = new CombatFX3D(sc, mock);
+      const has = (n) => typeof fx[n] === 'function';
+      check('api methods', ['slash', 'lineslash', 'ring', 'flash', 'zone', 'pillar', 'laser', 'update', 'dispose'].every(has));
+      check('root added', sc.children.includes(fx.root));
+
+      // defaults smoke test (all styles + shapes)
+      fx.slash({ x: 0, z: 0, angle: 0 });
+      fx.slash({ x: 0, z: 0, angle: 0, style: 'claw' });
+      fx.slash({ x: 0, z: 0, angle: 0, style: 'spin' });
+      fx.slash({ x: 0, z: 0, angle: 0, style: 'enemy' });
+      fx.slash({ x: 0, z: 0, angle: 0, style: 'kick' });
+      fx.slash({ x: 0, z: 0, angle: 0, style: 'heavy' });
+      fx.lineslash({ x: 0, z: 0, angle: 0 });
+      fx.lineslash({ x: 0, z: 0, angle: 0, style: 'heavy' });
+      fx.lineslash({ x: 0, z: 0, angle: 0, style: 'spear' });
+      fx.ring({ x: 0, z: 0 });
+      fx.flash({ x: 0, z: 0 });
+      fx.zone({ shape: 'circle', x: 0, z: 0, dur: 0.2 });
+      fx.zone({ shape: 'cone', x: 0, z: 0, dur: 0.2 });
+      fx.zone({ shape: 'line', x: 0, z: 0, dur: 0.2 });
+      check('counts after spawn', fx.activeCount === 14 && fx.root.children.length === 14);
+      let t = 0;
+      for (let i = 0; i < 30; i++) { t += 1 / 60; fx.update(1 / 60, t); } // 0.5s: all above dead
+      check('auto-remove basic', fx.activeCount === 0 && fx.root.children.length === 0);
+      check('mock bursts called', out.bursts > 0);
+
+      // exact lifetime checks
+      fx.slash({ x: 0, z: 0, angle: 0, life: 0.2 });
+      t += 0.19; fx.update(0.19, t); check('slash alive @.19', fx.activeCount === 1);
+      t += 0.02; fx.update(0.02, t); check('slash gone @.21', fx.activeCount === 0);
+
+      fx.zone({ shape: 'cone', x: 0, z: 0, arc: 1.1, r: 100, angle: 1, dur: 0.2 });
+      t += 0.19; fx.update(0.19, t); check('zone alive @.19', fx.activeCount === 1);
+      t += 0.02; fx.update(0.02, t); check('zone gone @.21', fx.activeCount === 0);
+
+      fx.pillar({ x: 0, z: 0, r: 80, delay: 0.1 });
+      t += 0.09; fx.update(0.09, t); check('pillar warn alive', fx.activeCount === 1);
+      t += 0.05; fx.update(0.05, t); check('pillar exploded alive', fx.activeCount === 1);
+      t += 0.44; fx.update(0.44, t); check('pillar gone after .45 fade', fx.activeCount === 0);
+
+      fx.laser({ x: 0, z: 0, angle0: 0, angle1: 1, dur: 0.5, activeFrom: 0.1, width: 60, len: 400 });
+      t += 0.05; fx.update(0.05, t); check('laser charge alive', fx.activeCount === 1);
+      t += 0.3; fx.update(0.3, t); check('laser firing alive', fx.activeCount === 1);
+      t += 0.18; fx.update(0.18, t); check('laser gone @.53', fx.activeCount === 0);
+
+      // destroy while active cleans everything
+      fx.slash({ x: 1, z: 1 }); fx.laser({ x: 0, z: 0, angle0: 0, angle1: 0.5 });
+      fx.pillar({ x: 0, z: 0, delay: 0.05 });
+      const before = fx.activeCount;
+      fx.dispose();
+      check('dispose clears active', before === 3 && fx.activeCount === 0 && fx.root.children.length === 0 && !sc.children.includes(fx.root));
+      check('disposed manager no-ops', (fx.slash({ x: 0, z: 0 }), fx.activeCount === 0));
+
+      // null-particle manager is safe
+      const sc2 = new THREE.Scene();
+      const fx2 = new CombatFX3D(sc2, null);
+      fx2.slash({ x: 0, z: 0, style: 'heavy' });
+      fx2.update(0.05, 0.05);
+      const ok2 = fx2.activeCount === 1;
+      fx2.dispose();
+      check('particles optional', ok2);
+      return out;
+    }
+
+    // --- Update-only performance test on a busy batch ---
+    function perfBusy(frames = 240) {
+      reset();
+      const fx = state.fx;
+      // Warm-up spawns covering every effect type at once, staggered across a 2.4s window.
+      for (let cycle = 0; cycle < 3; cycle++) {
+        fx.slash({ x: 700 + cycle * 120, z: 720, angle: 0.4, style: 'heavy' });
+        fx.slash({ x: 850 + cycle * 120, z: 760, angle: 1.2, style: 'claw' });
+        fx.lineslash({ x: 950 + cycle * 120, z: 850, angle: 0.2, style: 'heavy' });
+        fx.ring({ x: 900 + cycle * 50, z: 760 });
+        fx.zone({ shape: 'cone', x: 1200, z: 850, angle: Math.PI, r: 200, arc: 1.2, dur: 1.1 });
+        fx.zone({ shape: 'line', x: 1000, z: 900, angle: Math.PI, len: 260, width: 110, dur: 1.1 });
+        fx.pillar({ x: 800 + cycle * 250, z: 800, r: 90, delay: 0.5 + cycle * 0.1 });
+        fx.flash({ x: 1100, z: 750, r: 100 });
+      }
+      fx.laser({ x: 1100, z: 980, angle0: Math.PI - 0.5, angle1: Math.PI + 0.5, dur: 1.58, activeFrom: 0.26 });
+      const dt = 1 / 60;
+      let time = 0;
+      let maxActive = 0;
+      const t0 = performance.now();
+      for (let i = 0; i < frames; i++) {
+        time += dt;
+        // keep a steady stream of slashes/rings/flashes alive
+        if (i % 6 === 0) {
+          fx.slash({ x: 800 + (i * 37) % 500, z: 700 + (i * 53) % 200, angle: i * 0.7, style: i % 3 === 0 ? 'spin' : i % 3 === 1 ? 'slash' : 'claw' });
+          fx.ring({ x: 1000, z: 780, r: 22, maxR: 160 });
+          fx.flash({ x: 1000, y: 60, z: 780, r: 80 });
+        }
+        if (i % 45 === 0) {
+          fx.pillar({ x: 760 + (i * 29) % 520, z: 760 + (i * 17) % 140, r: 85, delay: 0.6 });
+          fx.zone({ shape: 'circle', x: 1000, z: 780, r: 110, dur: 0.8 });
+          fx.zone({ shape: 'cone', x: 1250, z: 860, angle: Math.PI, r: 190, arc: 1.1, dur: 0.8 });
+        }
+        if (i % 70 === 0) fx.laser({ x: 1100, z: 980, angle0: Math.PI - 0.5, angle1: Math.PI + 0.5 });
+        fx.update(dt, time);
+        if (fx.activeCount > maxActive) maxActive = fx.activeCount;
+      }
+      const elapsed = performance.now() - t0;
+      const res = { frames, avgUpdateMs: +(elapsed / frames).toFixed(4), totalMs: +elapsed.toFixed(2), maxActive, endActive: fx.activeCount };
+      // cleanup window
+      for (let i = 0; i < 240; i++) { time += dt; fx.update(dt, time); }
+      res.endActiveAfterCleanup = fx.activeCount;
+      res.endChildren = fx.root.children.length;
+      render();
+      res.calls = lastRender.calls;
+      return res;
+    }
+
+    window.FXPreview = {
+      ready: true,
+      THREE, scene, camera, renderer,
+      reset, advance, render, stats,
+      spawnSlashes, spawnZones, spawnPillars, spawnLaser,
+      apiSelfTest, perfBusy,
+      get fx() { return state.fx; },
+    };
+
+    reset();
+    window.FXPreview.ready = true;
+  </script>
+</body>
+</html>

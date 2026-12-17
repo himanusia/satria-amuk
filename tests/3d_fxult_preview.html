@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>SATRIA AMUK — 3D Ultimate FX preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #050810; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import { THREE } from '/src/three/kit.js';
+    import { canvasTexture, mulberry32 } from '/src/three/kit.js';
+    import { UltimateFX3D } from '/src/three/fx_ultimates.js';
+
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    renderer.setPixelRatio(1);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050810);
+
+    const camera = new THREE.PerspectiveCamera(48, 16 / 9, 1, 7000);
+    camera.position.set(1100, 560, 1500);
+    camera.lookAt(1100, 90, 700);
+
+    // ---- dark marble-ish arena floor ----------------------------------------
+    function paintMarble(ctx, W, H) {
+      const rng = mulberry32(20261217);
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#1b2436'); bg.addColorStop(0.45, '#121a29'); bg.addColorStop(1, '#0a0f1a');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      // broad tonal clouds
+      for (let i = 0; i < 26; i++) {
+        const x = rng() * W, y = rng() * H, r = 90 + rng() * 240;
+        const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+        const light = rng() > 0.45;
+        g.addColorStop(0, light ? 'rgba(86,108,146,0.16)' : 'rgba(3,6,12,0.26)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      // marble veins
+      const vein = (col, lw, alpha, n) => {
+        for (let k = 0; k < n; k++) {
+          let x = rng() * W, y = rng() * H;
+          let a = -0.5 + rng() * 1.0 + (rng() > 0.5 ? 0.4 : -0.4);
+          ctx.beginPath(); ctx.moveTo(x, y);
+          const segs = 6 + (rng() * 7 | 0);
+          for (let s = 0; s < segs; s++) {
+            const len = 40 + rng() * 110;
+            const nx = x + Math.cos(a) * len, ny = y + Math.sin(a) * len;
+            const cx = (x + nx) / 2 + (rng() - 0.5) * 80, cy = (y + ny) / 2 + (rng() - 0.5) * 80;
+            ctx.quadraticCurveTo(cx, cy, nx, ny);
+            x = nx; y = ny; a += (rng() - 0.5) * 0.9;
+          }
+          ctx.strokeStyle = `rgba(${col},${alpha * (0.5 + rng() * 0.8)})`;
+          ctx.lineWidth = lw * (0.5 + rng() * 1.1); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.stroke();
+        }
+      };
+      vein('148,174,212', 2.6, 0.15, 24);
+      vein('206,222,246', 1.1, 0.18, 20);
+      vein('224,178,104', 1.6, 0.08, 10);
+      // large polished tile seams
+      for (let i = 0; i <= 4; i++) {
+        const p = i * 256;
+        ctx.fillStyle = 'rgba(3,6,12,0.62)'; ctx.fillRect(p - 3, 0, 6, H); ctx.fillRect(0, p - 3, W, 6);
+        ctx.fillStyle = 'rgba(190,214,245,0.06)'; ctx.fillRect(p + 4, 0, 2, H); ctx.fillRect(0, p + 4, W, 2);
+      }
+      // hairline cracks
+      ctx.strokeStyle = 'rgba(2,4,8,0.5)'; ctx.lineWidth = 1.4;
+      for (let k = 0; k < 9; k++) {
+        let x = rng() * W, y = rng() * H, a = rng() * Math.PI * 2;
+        ctx.beginPath(); ctx.moveTo(x, y);
+        for (let s = 0; s < 5; s++) { a += (rng() - 0.5) * 1.2; x += Math.cos(a) * (18 + rng() * 34); y += Math.sin(a) * (18 + rng() * 34); ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+    }
+    const marbleTex = canvasTexture(1024, 1024, paintMarble);
+    marbleTex.wrapS = marbleTex.wrapT = THREE.RepeatWrapping;
+    marbleTex.repeat.set(2.4, 1.8);
+    marbleTex.anisotropy = 8;
+    marbleTex.needsUpdate = true;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(3800, 2800),
+      new THREE.MeshBasicMaterial({ map: marbleTex, color: 0xffffff, fog: false, toneMapped: false })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(1100, 0, 700);
+    floor.renderOrder = -10;
+    scene.add(floor);
+
+    // faint arena medallion (batik-ish concentric rings) under the action
+    function paintMedallion(ctx, W, H) {
+      const cx = W / 2, cy = H / 2;
+      ctx.clearRect(0, 0, W, H);
+      ctx.lineCap = 'round';
+      const ring = (r, lw, col, dash) => {
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+      };
+      ring(250, 8, 'rgba(228,190,116,0.24)');
+      ring(222, 3, 'rgba(120,205,240,0.20)');
+      ring(188, 5, 'rgba(228,190,116,0.16)', [26, 18]);
+      ring(130, 3, 'rgba(120,205,240,0.16)');
+      ring(62, 5, 'rgba(228,190,116,0.2)');
+      for (let k = 0; k < 36; k++) {
+        const a = (k / 36) * Math.PI * 2;
+        const r0 = (k % 2 ? 196 : 226), r1 = (k % 2 ? 218 : 246);
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.strokeStyle = 'rgba(228,190,116,0.18)'; ctx.lineWidth = 5; ctx.stroke();
+      }
+      // corner kawung-like petals
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+        ctx.save(); ctx.translate(cx + Math.cos(a) * 168, cy + Math.sin(a) * 168); ctx.rotate(a);
+        ctx.beginPath(); ctx.ellipse(0, 0, 18, 8, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(120,205,240,0.14)'; ctx.fill();
+        ctx.restore();
+      }
+    }
+    const medTex = canvasTexture(1024, 1024, paintMedallion);
+    const medallion = new THREE.Mesh(
+      new THREE.PlaneGeometry(1700, 1700),
+      new THREE.MeshBasicMaterial({ map: medTex, transparent: true, opacity: 0.66, depthWrite: false, fog: false, toneMapped: false })
+    );
+    medallion.rotation.x = -Math.PI / 2;
+    medallion.position.set(1100, 0.8, 770);
+    medallion.renderOrder = -5;
+    scene.add(medallion);
+
+    // far-back silhouette wall to give the horizon a little depth
+    const backWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(5200, 380),
+      new THREE.MeshBasicMaterial({ color: 0x070c16, fog: false, toneMapped: false })
+    );
+    backWall.position.set(1100, 190, -430);
+    scene.add(backWall);
+
+    // ---- FX manager ---------------------------------------------------------
+    const state = { auto: true, time: 0, fx: new UltimateFX3D(scene, null) };
+    const BASE_CHILDREN = scene.children.length;
+
+    function resize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    const api = {
+      THREE, scene, camera, renderer, state,
+      get fx() { return state.fx; },
+      get baseChildren() { return BASE_CHILDREN; },
+      createFX(particles = null) {
+        if (state.fx) state.fx.dispose();
+        state.fx = new UltimateFX3D(scene, particles || null);
+        return state.fx;
+      },
+      trigger(name, opts = {}) {
+        return state.fx[name](opts);
+      },
+      step(dt, frames = 1) {
+        const list = Array.isArray(dt) ? dt : null;
+        if (list) { for (const d of list) { state.time += d; state.fx.update(d, state.time); } return; }
+        for (let i = 0; i < frames; i++) { state.time += dt; state.fx.update(dt, state.time); }
+      },
+      render() { renderer.render(scene, camera); },
+      stats() {
+        const info = renderer.info;
+        return {
+          calls: info.render.calls, triangles: info.render.triangles, points: info.render.points,
+          geometries: info.memory.geometries, textures: info.memory.textures,
+          live: state.fx ? state.fx.effects.length : 0, sceneChildren: scene.children.length,
+        };
+      },
+    };
+    window.__fxult = api;
+    window.__ready = true;
+
+    // keyboard preview (not used by the automated test)
+    window.addEventListener('keydown', (e) => {
+      if (e.key === '1') api.trigger('tiger', { x: 1100, z: 700, angle: 0 });
+      else if (e.key === '2') api.trigger('phoenix', { x: 1100, z: 620, angle: 0 });
+      else if (e.key === '3') api.trigger('tsunami', { x: 1100, z: 520, angle: 0, width: 300 });
+      else if (e.key === '4') api.trigger('lightning', { x: 1100, z: 760, angle: 0, seed: 3 });
+    });
+
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      if (state.auto) { state.time += dt; state.fx.update(dt, state.time); }
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

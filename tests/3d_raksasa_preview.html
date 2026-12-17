@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>RAKSASA KORUPSI — 3D preview studio</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; background: #06040c; overflow: hidden; width: 100%; height: 100%; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from 'three';
+    import {
+      toonMat, basicMat, addOutline, canvasTexture, glowTexture, glowSprite, mulberry32, TAU, G,
+    } from '/src/three/kit.js';
+    import { createRaksasa3D } from '/src/three/models_boss_raksasa.js';
+
+    const W = window.innerWidth, H = window.innerHeight;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(W, H);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0614);
+    scene.fog = new THREE.Fog(0x150a24, 760, 1900);
+    const camera = new THREE.PerspectiveCamera(36, W / H, 4, 4200);
+
+    // ------------------------------------------------------------------ lighting
+    scene.add(new THREE.HemisphereLight(0x8a70ff, 0x160b12, 0.74));
+    const key = new THREE.DirectionalLight(0xffe2ba, 2.55); key.position.set(240, 420, 520); scene.add(key);
+    const rimGold = new THREE.DirectionalLight(0xffb347, 2.75); rimGold.position.set(-340, 260, -320); scene.add(rimGold);
+    const rimViolet = new THREE.DirectionalLight(0x7d56ff, 1.75); rimViolet.position.set(360, 220, -280); scene.add(rimViolet);
+    const fill = new THREE.DirectionalLight(0x8474ff, 0.3); fill.position.set(-80, 160, 480); scene.add(fill);
+    const coreLight = new THREE.PointLight(0xc8ff5a, 5200, 560, 2); coreLight.position.set(0, 190, 122); scene.add(coreLight);
+
+    // ------------------------------------------------------------------ studio textures
+    const floorTex = canvasTexture(1024, 1024, (ctx, w, h) => {
+      const rng = mulberry32(0xF100);
+      ctx.fillStyle = '#0e0918'; ctx.fillRect(0, 0, w, h);
+      const tile = 64;
+      for (let y = 0; y < h; y += tile) {
+        for (let x = 0; x < w; x += tile) {
+          const r = rng();
+          ctx.fillStyle = r < 0.12 ? '#1c1130' : r < 0.3 ? '#150d24' : r < 0.55 ? '#110b1d' : '#0d0816';
+          ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
+          ctx.strokeStyle = 'rgba(84,54,126,0.28)'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, tile - 2, tile - 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.025)'; ctx.fillRect(x + 4, y + 4, tile - 8, 6);
+        }
+      }
+      // gold + violet inlay rays / cracks
+      for (let k = 0; k < 26; k++) {
+        let x = rng() * w, y = rng() * h;
+        const n = 4 + (rng() * 5 | 0);
+        const a0 = rng() * TAU;
+        ctx.strokeStyle = k % 4 === 0 ? 'rgba(246,185,59,0.55)' : k % 3 === 0 ? 'rgba(170,110,255,0.4)' : 'rgba(255,123,46,0.38)';
+        ctx.lineWidth = k % 4 === 0 ? 2.4 : 1.6; ctx.beginPath(); ctx.moveTo(x, y);
+        let a = a0;
+        for (let i = 0; i < n; i++) { a += (rng() - 0.5) * 1.1; const s = 18 + rng() * 26; x += Math.cos(a) * s; y += Math.sin(a) * s; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      // puddle glows (violet + toxic green)
+      for (let k = 0; k < 8; k++) {
+        const x = rng() * w, y = rng() * h, r = 60 + rng() * 130;
+        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+        const cool = k % 2 === 0;
+        g.addColorStop(0, cool ? 'rgba(126,78,255,0.22)' : 'rgba(246,185,59,0.15)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r * 1.3, r * 0.5, 0, 0, TAU); ctx.fill();
+      }
+    }, { repeat: [2, 2] });
+    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+
+    const skyTex = canvasTexture(1024, 640, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#06030d'); g.addColorStop(0.38, '#140a2b'); g.addColorStop(0.64, '#2c1242'); g.addColorStop(0.82, '#5a1f3e'); g.addColorStop(1, '#1a0b1e');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      const rng = mulberry32(0x57A1);
+      // storm clouds
+      for (let i = 0; i < 90; i++) {
+        const x = rng() * w, y = rng() * h * 0.62, rx = 50 + rng() * 150, ry = 14 + rng() * 34;
+        const cg = ctx.createRadialGradient(x, y, 2, x, y, rx);
+        cg.addColorStop(0, i % 3 === 0 ? 'rgba(150,96,255,0.16)' : 'rgba(60,36,100,0.28)');
+        cg.addColorStop(1, 'rgba(10,6,20,0)');
+        ctx.fillStyle = cg; ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill(); ctx.restore();
+      }
+      // distant palace silhouette
+      ctx.fillStyle = '#0b0716';
+      const base = h * 0.7;
+      ctx.fillRect(0, base, w, h - base);
+      for (let i = 0; i < 14; i++) {
+        const x = i * 82 - 20 + (i % 3) * 14, pw = 34 + (i % 4) * 14, ph = 90 + ((i * 37) % 130);
+        ctx.fillStyle = '#0b0716'; ctx.fillRect(x, base - ph, pw, ph + 20);
+        ctx.beginPath(); ctx.moveTo(x - 10, base - ph); ctx.lineTo(x + pw / 2, base - ph - 38 - (i % 3) * 12); ctx.lineTo(x + pw + 10, base - ph); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = i % 2 ? 'rgba(255,190,80,0.55)' : 'rgba(160,110,255,0.55)';
+        ctx.fillRect(x + pw / 2 - 3, base - ph + 26, 6, 18); ctx.fillRect(x + pw / 2 - 3, base - ph + 58, 6, 18);
+      }
+      // central gate with glow
+      const cx = w * 0.5, gw = 250, gh = 250;
+      ctx.fillStyle = '#0a0614';
+      ctx.beginPath(); ctx.moveTo(cx - gw / 2, base + 10); ctx.lineTo(cx - gw / 2, base - gh + 90);
+      ctx.quadraticCurveTo(cx, base - gh - 70, cx + gw / 2, base - gh + 90); ctx.lineTo(cx + gw / 2, base + 10); ctx.closePath(); ctx.fill();
+      const gg = ctx.createRadialGradient(cx, base - 20, 10, cx, base - 50, 230);
+      gg.addColorStop(0, 'rgba(255,150,60,0.42)'); gg.addColorStop(0.45, 'rgba(180,70,200,0.22)'); gg.addColorStop(1, 'rgba(20,8,40,0)');
+      ctx.fillStyle = gg; ctx.fillRect(cx - 280, base - 280, 560, 320);
+      // lightning strokes
+      for (let k = 0; k < 4; k++) {
+        ctx.strokeStyle = k % 2 ? 'rgba(206,170,255,0.75)' : 'rgba(255,220,150,0.65)'; ctx.lineWidth = 3; ctx.shadowColor = '#a070ff'; ctx.shadowBlur = 18;
+        let x = 120 + k * 230 + rng() * 60, y = 20 + rng() * 40; ctx.beginPath(); ctx.moveTo(x, y);
+        for (let i = 0; i < 8; i++) { x += (rng() - 0.45) * 42; y += 18 + rng() * 18; ctx.lineTo(x, y); }
+        ctx.stroke(); ctx.shadowBlur = 0;
+      }
+      // horizon embers
+      for (let i = 0; i < 60; i++) {
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(215,255,92,0.5)' : 'rgba(255,180,70,0.5)';
+        const x = rng() * w, y = base - 40 - rng() * 200;
+        ctx.beginPath(); ctx.arc(x, y, 1 + rng() * 2.2, 0, TAU); ctx.fill();
+      }
+    });
+
+    // ------------------------------------------------------------------ studio set
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(3600, 1300), basicMat(0xffffff, { map: skyTex, fog: false }));
+    sky.position.set(0, 350, -700); scene.add(sky);
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2600), basicMat(0xffffff, { map: floorTex }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 80); scene.add(floor);
+
+    // dark palace pillars framing the arena
+    const pillarMat = toonMat(0x140e20), pillarTrimGold = basicMat(0xb8892c, { toneMapped: false }), pillarTrimViolet = basicMat(0x6c4fc9, { toneMapped: false });
+    function pillar(x, z, h, glowMat) {
+      const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(54, 24, 54), pillarMat); base.position.y = 12; g.add(base);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(18, 22, h, 8), pillarMat); col.position.y = 24 + h / 2; g.add(col);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(62, 22, 62), pillarMat); cap.position.y = 24 + h + 11; g.add(cap);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(4, h * 0.78, 4), glowMat); strip.position.set(0, 24 + h * 0.5, 17); g.add(strip);
+      // spikes on top
+      for (const sx of [-18, 0, 18]) { const sp = new THREE.Mesh(new THREE.ConeGeometry(7, 32, 5), pillarMat); sp.position.set(sx, 24 + h + 38, 0); g.add(sp); }
+      addOutline(col, 1.06, 0x0e0908); addOutline(base, 1.05, 0x0e0908); addOutline(cap, 1.05, 0x0e0908);
+      return g;
+    }
+    pillar(-255, -170, 420, pillarTrimGold);
+    pillar(255, -175, 420, pillarTrimViolet);
+    pillar(-420, -330, 500, pillarTrimViolet);
+    pillar(420, -335, 500, pillarTrimGold);
+    pillar(-585, -470, 560, pillarTrimGold);
+    pillar(585, -475, 560, pillarTrimViolet);
+
+    // floating embers in studio air
+    {
+      const n = 70, rng = mulberry32(0xE3B3), pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        pos[i * 3] = (rng() - 0.5) * 860; pos[i * 3 + 1] = 30 + rng() * 430; pos[i * 3 + 2] = -360 + rng() * 660;
+        const gold = rng() < 0.65; col[i * 3] = gold ? 1.0 : 0.72; col[i * 3 + 1] = gold ? 0.75 : 0.5; col[i * 3 + 2] = gold ? 0.34 : 1.0;
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const m = new THREE.PointsMaterial({ size: 4.5, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false });
+      scene.add(new THREE.Points(g, m));
+    }
+
+    // ------------------------------------------------------------------ hero-sized scale dummy (115 units tall)
+    function makeHeroDummy() {
+      const g = new THREE.Group(); g.name = 'ScaleDummy115';
+      const skin = toonMat(0xe3b486), cloth = toonMat(0xeee2c8), teal = toonMat(0x1f9b98), red = toonMat(0xb3261f), dark = toonMat(0x241725), steel = toonMat(0xcfd6e6), gold = toonMat(0xf6b93b);
+      // legs (0..40)
+      for (const sx of [-7.5, 7.5]) {
+        const leg = new THREE.Mesh(G.capsule(6.4, 22, 4, 7), dark); leg.position.set(sx, 20, 0); addOutline(leg, 1.08, 0x140c0c); g.add(leg);
+        const boot = new THREE.Mesh(G.box(12, 8, 18), toonMat(0x3a2418)); boot.position.set(sx, 5, 3); addOutline(boot, 1.1, 0x140c0c); g.add(boot);
+      }
+      // torso tunic (capsule total height ~58) at y 66 -> 37..95
+      const body = new THREE.Mesh(G.capsule(13.5, 30, 5, 9), cloth); body.position.y = 66; addOutline(body, 1.07, 0x140c0c); g.add(body);
+      const vest = new THREE.Mesh(G.box(23, 28, 20), teal); vest.position.set(0, 68, 0); addOutline(vest, 1.07, 0x140c0c); g.add(vest);
+      const sash = new THREE.Mesh(G.box(29, 8, 22), red); sash.position.set(0, 53, 0); sash.rotation.z = 0.2; addOutline(sash, 1.08, 0x140c0c); g.add(sash);
+      // arms
+      for (const sx of [-1, 1]) {
+        const arm = new THREE.Mesh(G.capsule(5.0, 24, 4, 7), skin); arm.position.set(sx * 19, 67, 2); arm.rotation.z = sx * 0.16; addOutline(arm, 1.1, 0x140c0c); g.add(arm);
+        const sleeve = new THREE.Mesh(G.cyl(7.2, 7.2, 10, 8), cloth); sleeve.position.set(sx * 17, 78, 1); sleeve.rotation.z = sx * 0.16; addOutline(sleeve, 1.08, 0x140c0c); g.add(sleeve);
+      }
+      // head (top at ~115)
+      const head = new THREE.Mesh(G.sphere(12.5, 10, 8), skin); head.position.y = 102.5; addOutline(head, 1.08, 0x140c0c); g.add(head);
+      const hair = new THREE.Mesh(G.sphere(13.2, 9, 6, 0, TAU, 0, Math.PI * 0.55), dark); hair.position.set(0, 104.5, -1.5); g.add(hair);
+      const band = new THREE.Mesh(G.torus(12.4, 2.1, 5, 14), red); band.position.y = 106; band.rotation.x = Math.PI / 2; g.add(band);
+      // sheathed sword on back with gold guard
+      const sc = new THREE.Mesh(G.box(4.6, 58, 3.2), steel); sc.position.set(-8, 86, -15); sc.rotation.z = 0.48; addOutline(sc, 1.12, 0x140c0c); g.add(sc);
+      const guard = new THREE.Mesh(G.box(15, 4, 4), gold); guard.position.set(-21, 108, -15); guard.rotation.z = 0.48; addOutline(guard, 1.14, 0x140c0c); g.add(guard);
+      return g;
+    }
+    const dummy = makeHeroDummy();
+    dummy.position.set(130, 0, 68); dummy.rotation.y = -0.4; scene.add(dummy);
+
+    // ------------------------------------------------------------------ boss
+    const rig = createRaksasa3D();
+    scene.add(rig.group);
+
+    // ------------------------------------------------------------------ cameras
+    const CAMS = {
+      main: { pos: [150, 246, 652], look: [0, 175, 8], fov: 36 },
+      high: { pos: [190, 392, 520], look: [0, 152, 26], fov: 40 },
+      closeup: { pos: [80, 256, 368], look: [0, 198, 10], fov: 38 },
+      side: { pos: [400, 252, 488], look: [0, 166, 68], fov: 38 },
+      action: { pos: [172, 272, 704], look: [0, 150, 34], fov: 38 },
+      front: { pos: [0, 190, 665], look: [0, 178, 0], fov: 36 },
+      wide: { pos: [196, 252, 688], look: [0, 184, 14], fov: 38 },
+    };
+    function setCamera(name) {
+      const c = CAMS[name] || CAMS.main;
+      camera.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      camera.fov = c.fov; camera.updateProjectionMatrix();
+      camera.lookAt(c.look[0], c.look[1], c.look[2]);
+      camera.updateMatrixWorld();
+    }
+    setCamera('main');
+
+    // ------------------------------------------------------------------ simulation API
+    const state = { anim: 'idle', animT: 0.5, attackKind: '', state: 'idle', phase: 2, enraged: false, exposedT: 0 };
+    let simTime = 0;
+
+    function step(frames = 1, dt = 1 / 60) {
+      for (let i = 0; i < frames; i++) {
+        simTime += dt;
+        rig.update(state, simTime, dt);
+      }
+    }
+    function render() { renderer.render(scene, camera); }
+
+    function apply(scn = {}, opts = {}) {
+      const s = Object.assign({}, state);
+      // reset optional fields when not supplied
+      s.anim = scn.anim !== undefined ? scn.anim : 'idle';
+      s.animT = scn.animT !== undefined ? scn.animT : 0.5;
+      s.attackKind = scn.attackKind !== undefined ? scn.attackKind : '';
+      s.state = scn.state !== undefined ? scn.state : s.anim;
+      s.phase = scn.phase !== undefined ? scn.phase : 2;
+      s.enraged = !!scn.enraged;
+      s.exposedT = scn.exposedT || 0;
+      Object.assign(state, s);
+      if (scn.time !== undefined) simTime = scn.time;
+      const warm = opts.warm !== undefined ? opts.warm : 62;
+      const dt = opts.dt || 1 / 60;
+      step(warm, dt);
+      setCamera(opts.camera || scn.camera || 'main');
+      const showDummy = opts.dummy !== undefined ? opts.dummy : true;
+      dummy.visible = showDummy;
+      // put the hero dummy near the boss's strike zone in a few shots for readability
+      if (scn.dummyAt) dummy.position.set(scn.dummyAt[0], 0, scn.dummyAt[1]); else dummy.position.set(130, 0, 68);
+      render();
+      return { time: simTime, state: Object.assign({}, state) };
+    }
+
+    function poseInfo() {
+      const wp = (obj) => { const v = new THREE.Vector3(); obj.getWorldPosition(v); return [v.x, v.y, v.z]; };
+      const v = new THREE.Vector3();
+      const box = new THREE.Box3();
+      rig.group.updateMatrixWorld(true);
+      let meshes = 0, outlines = 0, tris = 0;
+      const tmpB = new THREE.Box3();
+      rig.group.traverse((o) => {
+        if (o.isMesh) {
+          if (o.userData.isOutline) outlines++; else meshes++;
+          if (o.geometry) {
+            const p = o.geometry.attributes.position; if (p) tris += (o.geometry.index ? o.geometry.index.count : p.count) / 3;
+            // visible bbox only (skip outline shells + FX with invisible parents)
+            let vis = o.visible && !o.userData.isOutline; let pp = o.parent;
+            while (vis && pp) { if (!pp.visible) vis = false; pp = pp.parent; }
+            if (vis && o.geometry.attributes.position) {
+              if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+              tmpB.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+              box.union(tmpB);
+            }
+          }
+        }
+      });
+      return {
+        state: Object.assign({}, state), time: simTime,
+        groupPos: rig.group.position.toArray(), groupRotY: rig.group.rotation.y,
+        bbox: { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] },
+        coreWorld: wp(rig.group.getObjectByName('core')),
+        coreHint: rig.coreHeight,
+        count: { meshes, outlines, triangles: Math.round(tris) },
+      };
+    }
+
+    window.__studio = {
+      ready: true, THREE, scene, camera, renderer, rig, dummy, state,
+      apply, step, render, setCamera, poseInfo, CAMS,
+      get anim() { return state.anim; }, get time() { return simTime; },
+    };
+    // initial warm-up
+    simTime = 2.4; step(80, 1 / 60); render();
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); render();
+    });
+  </script>
+</body>
+</html>

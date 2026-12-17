@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Tikus Berdasi 3D — preview</title>
+<link rel="icon" href="data:," />
+<style>
+  html, body { margin: 0; height: 100%; background: #c8bca8; overflow: hidden; }
+  #c { display: block; width: 100vw; height: 100vh; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  .lbl {
+    position: absolute; transform: translate(-50%, 0);
+    font: 700 15px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #2a211c; background: rgba(255, 248, 235, .86);
+    border: 2px solid #1a0e0a; border-radius: 6px; padding: 4px 9px;
+    white-space: nowrap; letter-spacing: .02em;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<script type="module">
+import * as THREE from 'three';
+import { toonGradient } from '../src/three/kit.js';
+import { createTikus3D } from '../src/three/models_grunt_tikus.js';
+
+const canvas = document.getElementById('c');
+const labelsEl = document.getElementById('labels');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#c9bca6');
+const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 1, 4000);
+
+scene.add(new THREE.HemisphereLight(0xfff6e8, 0x766c80, 1.05));
+const sun = new THREE.DirectionalLight(0xfff2df, 1.75);
+sun.position.set(70, 150, 130);
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xa9bcff, 0.5);
+rim.position.set(-90, 70, -100);
+scene.add(rim);
+
+const groundGeo = new THREE.PlaneGeometry(1, 1);
+const groundMat = new THREE.MeshToonMaterial({ color: new THREE.Color('#b1a38e'), gradientMap: toonGradient() });
+
+let rigs = [];
+let ground = null;
+let labels = [];
+
+function clearScene() {
+  for (const r of rigs) r.dispose();
+  rigs = [];
+  if (ground) { scene.remove(ground); ground = null; }
+  labelsEl.innerHTML = '';
+  labels = [];
+}
+
+function addGround(w, d) {
+  ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.scale.set(w, d, 1);
+  ground.position.y = -0.05;
+  scene.add(ground);
+}
+
+function addLabel(text, x, y, z) {
+  const el = document.createElement('div');
+  el.className = 'lbl';
+  el.textContent = text;
+  labelsEl.appendChild(el);
+  labels.push({ el, pos: new THREE.Vector3(x, y, z) });
+}
+
+function placeLabels() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.updateMatrixWorld();
+  for (const l of labels) {
+    const p = l.pos.clone().project(camera);
+    l.el.style.left = ((p.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
+    l.el.style.top = ((-p.y * 0.5 + 0.5) * h).toFixed(1) + 'px';
+  }
+}
+
+function render() {
+  placeLabels();
+  renderer.render(scene, camera);
+}
+
+function poseRig(rig, anim, animT, time, frames = 36) {
+  const e = { anim, animT, state: 'chase', variant: rig.variant, hp: 1 };
+  rig.update(e, time, 1 / 30);
+  for (let i = 0; i < frames - 1; i++) rig.update(e, time, 1 / 30);
+}
+
+// ---------------------------------------------------------------------------
+// Scenes
+// ---------------------------------------------------------------------------
+function sceneLineup() {
+  clearScene();
+  addGround(1000, 600);
+  camera.fov = 30; camera.updateProjectionMatrix();
+  const labelsTxt = ['v0 · red tie', 'v1 · blue tie', 'v2 · yellow tie + homburg'];
+  [-58, 0, 58].forEach((x, i) => {
+    const rig = createTikus3D(i);
+    rig.group.position.set(x, 0, 0);
+    scene.add(rig.group); rigs.push(rig);
+    poseRig(rig, 'idle', 0, 1.0 + i * 0.15);
+    addLabel(labelsTxt[i], x, 0, 15);
+  });
+  camera.position.set(1, 58, 224);
+  camera.lookAt(1, 36, 0);
+  render();
+}
+
+const POSES_A = [
+  ['idle', 0, 0, 'idle'],
+  ['walk', 0.33, 1, 'walk'],
+  ['windup', 0.55, 0, 'windup .55'],
+  ['windup', 1.0, 0, 'windup 1.0'],
+  ['attack', 0.34, 0, 'attack .34'],
+  ['attack', 0.52, 0, 'attack .52'],
+];
+const POSES_B = [
+  ['attack', 0.8, 0, 'attack .8'],
+  ['hit', 0.15, 1, 'hit'],
+  ['stagger', 0.42, 2, 'stagger'],
+  ['spawn', 0.2, 0, 'spawn .2'],
+  ['spawn', 0.55, 0, 'spawn .55'],
+  ['spawn', 1.0, 2, 'spawn 1.0'],
+];
+
+function sceneAnims(which) {
+  clearScene();
+  addGround(1200, 700);
+  camera.fov = 28; camera.updateProjectionMatrix();
+  const poses = which === 'b' ? POSES_B : POSES_A;
+  poses.forEach(([anim, animT, variant, txt], i) => {
+    const x = (i - 2.5) * 35;
+    const rig = createTikus3D(variant);
+    rig.group.position.set(x, 0, 0);
+    scene.add(rig.group); rigs.push(rig);
+    poseRig(rig, anim, animT, 0.42 + i * 0.11);
+    addLabel(txt, x, 0, 16);
+  });
+  camera.position.set(4, 98, 332);
+  camera.lookAt(4, 37, 0);
+  render();
+}
+
+function sceneCloseup(variant = 0, yawDeg = 32, txt = '') {
+  clearScene();
+  addGround(900, 900);
+  camera.fov = 30; camera.updateProjectionMatrix();
+  const rig = createTikus3D(variant);
+  scene.add(rig.group); rigs.push(rig);
+  poseRig(rig, 'idle', 0, 1.35);
+  const a = (yawDeg * Math.PI) / 180;
+  camera.position.set(Math.sin(a) * 148, 54, Math.cos(a) * 148);
+  camera.lookAt(0, 37, 0);
+  if (txt) addLabel(txt, 0, 0, 14);
+  render();
+}
+
+// ---------------------------------------------------------------------------
+// Perf: 48 clones on a plane, rAF timing over ~2s
+// ---------------------------------------------------------------------------
+let perfRigs = [];
+let perfRunning = false;
+
+function scenePerf(count = 48, lod = 'high') {
+  clearScene();
+  addGround(1800, 1300);
+  camera.fov = 38; camera.updateProjectionMatrix();
+  camera.position.set(0, 330, 400);
+  camera.lookAt(0, 15, 10);
+  const cols = 8, rows = Math.ceil(count / cols);
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const cx = i % cols, cz = Math.floor(i / cols);
+    const x = (cx - (cols - 1) / 2) * 62 + ((cz % 2) * 14);
+    const z = (cz - (rows - 1) / 2) * 58;
+    const rig = createTikus3D(i % 3, lod === 'low' ? { lod: 'low' } : {});
+    rig.group.position.set(x, 0, z);
+    rig.group.rotation.y = Math.atan2(-x, -z);
+    scene.add(rig.group); rigs.push(rig);
+    const kind = i % 6;
+    const anim = kind === 0 ? 'idle' : (kind === 1 || kind === 2) ? 'walk' : kind === 3 ? 'windup'
+      : kind === 4 ? 'attack' : (i % 12 === 5 ? 'hit' : 'stagger');
+    list.push({ rig, anim, off: (i * 0.37) % 1, speed: 0.8 + ((i * 7) % 5) * 0.08 });
+  }
+  perfRigs = list;
+  return list;
+}
+
+function runPerf(count = 48, ms = 2000, lod = 'high') {
+  return new Promise((resolve) => {
+    const list = scenePerf(count, lod);
+    perfRunning = true;
+    let frames = 0, samples = 0, sumUpdate = 0, sumRender = 0, sumCalls = 0, sumTris = 0, maxDelta = 0;
+    let callsLast = 0, trisLast = 0;
+    let start = 0, prev = 0;
+    function tick(now) {
+      if (!start) { start = now; prev = now; }
+      const delta = now - prev; prev = now;
+      const dt = Math.min(0.05, delta / 1000);
+      const t = (now - start) / 1000;
+      const t0 = performance.now();
+      for (const o of list) {
+        let animT = 0;
+        if (o.anim === 'windup') animT = (t * o.speed + o.off) % 1;
+        else if (o.anim === 'attack') animT = (t * o.speed * 1.6 + o.off) % 1;
+        else if (o.anim === 'hit') animT = (t * 1.3 + o.off) % 1;
+        o.rig.update({ anim: o.anim, animT, state: 'chase', variant: o.rig.variant, hp: 1 }, t + o.off * 3, dt);
+      }
+      const t1 = performance.now();
+      renderer.render(scene, camera);
+      const t2 = performance.now();
+      callsLast = renderer.info.render.calls;
+      trisLast = renderer.info.render.triangles;
+      placeLabels();
+      frames++;
+      if (frames > 12) {
+        samples++;
+        sumUpdate += t1 - t0; sumRender += t2 - t1;
+        sumCalls += callsLast; sumTris += trisLast;
+        if (delta > maxDelta) maxDelta = delta;
+      }
+      if (now - start >= ms) {
+        perfRunning = false;
+        const elapsed = (now - start) / 1000;
+        const n = Math.max(1, samples);
+        resolve({
+          count, clones: list.length, frames, elapsed: +elapsed.toFixed(2),
+          fps: +(frames / elapsed).toFixed(1),
+          avgFrameMs: +((elapsed * 1000) / frames).toFixed(2),
+          maxFrameMs: +maxDelta.toFixed(2),
+          calls: Math.round(sumCalls / n),
+          callsLast, triangles: Math.round(sumTris / n),
+          perGruntCalls: +(sumCalls / n / count).toFixed(2),
+          updateMs: +(sumUpdate / n).toFixed(3),
+          renderMs: +(sumRender / n).toFixed(3),
+        });
+      } else {
+        requestAnimationFrame(tick);
+      }
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
+function countCalls(variant = 0, lod = 'high') {
+  clearScene();
+  camera.fov = 30; camera.updateProjectionMatrix();
+  camera.position.set(0, 40, 180); camera.lookAt(0, 34, 0);
+  const rig = createTikus3D(variant, lod === 'low' ? { lod: 'low' } : {});
+  scene.add(rig.group); rigs.push(rig);
+  poseRig(rig, 'idle', 0, 0.5);
+  renderer.render(scene, camera);
+  const info = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  // count mesh objects by type
+  let meshes = 0, outlines = 0, shadows = 0;
+  rig.group.traverse((o) => {
+    if (o.isMesh) { meshes++; if (o.userData.isOutline) outlines++; if (o.userData.isBlobShadow) shadows++; }
+  });
+  return { ...info, meshes, outlines, shadows };
+}
+
+function glInfo() {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  return { renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'n/a', version: gl.getParameter(gl.VERSION) };
+}
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  if (!perfRunning) render();
+});
+
+window.TP = { sceneLineup, sceneAnims, sceneCloseup, scenePerf, runPerf, countCalls, glInfo, render };
+window.TP.ready = true;
+sceneLineup();
+</script>
+</body>
+</html>

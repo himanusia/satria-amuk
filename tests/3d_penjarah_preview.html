@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>BAJING LONCAT / PENJARAH — 3D grunt preview</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b161d; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; left: 14px; top: 12px; z-index: 5;
+    font: 700 12px/1.35 "Helvetica Neue", Arial, sans-serif; letter-spacing: .08em;
+    color: #ffe9c4; background: rgba(26, 14, 10, .72); border: 1px solid rgba(255, 154, 61, .55);
+    padding: 7px 11px; border-radius: 6px; text-transform: uppercase; pointer-events: none;
+    white-space: pre; display: none;
+  }
+  #hud b { color: #ffb056; }
+</style>
+</head>
+<body>
+<div id="hud"></div>
+<script type="module">
+import * as THREE from 'three';
+import { createPenjarah3D } from '../src/three/models_grunt_penjarah.js';
+import { canvasTexture } from '../src/three/kit.js';
+
+const BG = '#211a22';
+const hud = document.getElementById('hud');
+
+// ---------------------------------------------------------------------------
+// Renderer / scene / lights / stage
+// ---------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setClearColor(new THREE.Color(BG), 1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 1250, 2500);
+
+const camera = new THREE.PerspectiveCamera(24, 1, 1, 4000);
+
+const hemi = new THREE.AmbientLight(0xfff0dd, 0.56);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xfff3e0, 0.68);
+key.position.set(140, 300, 220);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x86a8ff, 0.30);
+rim.position.set(-180, 140, -160);
+scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffc890, 0.14);
+fill.position.set(-120, 60, 220);
+scene.add(fill);
+
+// stage floor with painted-market grid texture
+const floorTex = canvasTexture(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#6a5a41'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(26,14,10,0.16)'; ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, w - 6, h - 6);
+  ctx.strokeStyle = 'rgba(255,220,160,0.07)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+  for (let i = 0; i < 70; i++) {
+    const x = (i * 97.3) % w, y = (i * 53.7 + (i % 5) * 31) % h;
+    ctx.fillStyle = i % 2 ? 'rgba(26,14,10,0.10)' : 'rgba(255,225,170,0.08)';
+    ctx.beginPath(); ctx.ellipse(x, y, 5 + (i % 4) * 3, 2 + (i % 3) * 2, i, 0, Math.PI * 2); ctx.fill();
+  }
+}, { repeat: [7, 6], anisotropy: 4 });
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(2600, 2200),
+  new THREE.MeshBasicMaterial({ map: floorTex, color: 0xbfb29a })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = 0;
+scene.add(floor);
+
+// stage pool (soft lighter ellipse so the cast reads like a character sheet)
+const stageTex = canvasTexture(512, 256, (ctx, w, h) => {
+  const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
+  g.addColorStop(0, 'rgba(255,224,170,0.30)');
+  g.addColorStop(0.55, 'rgba(255,200,130,0.10)');
+  g.addColorStop(1, 'rgba(255,200,130,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+});
+const stage = new THREE.Mesh(
+  new THREE.PlaneGeometry(900, 520),
+  new THREE.MeshBasicMaterial({ map: stageTex, transparent: true, depthWrite: false, fog: false })
+);
+stage.rotation.x = -Math.PI / 2;
+stage.position.set(0, 0.3, 0);
+stage.renderOrder = 0;
+scene.add(stage);
+
+// ---------------------------------------------------------------------------
+// 3D labels (sprites)
+// ---------------------------------------------------------------------------
+const labelGroup = new THREE.Group();
+scene.add(labelGroup);
+
+function makeLabel(text, opts = {}) {
+  const { px = 56, color = '#fff1d6', weight = 900, pad = 16 } = opts;
+  const font = `${weight} ${px}px Impact, "Arial Black", "Helvetica Neue", sans-serif`;
+  const tmp = document.createElement('canvas').getContext('2d');
+  tmp.font = font;
+  const tw = Math.ceil(tmp.measureText(text).width);
+  const cw = tw + pad * 2 + 8, ch = Math.ceil(px * 1.42);
+  const tex = canvasTexture(cw, ch, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#1a0e0a'; ctx.lineWidth = Math.max(8, px * 0.2);
+    ctx.strokeText(text, w / 2, h / 2 + 3);
+    ctx.fillStyle = color;
+    ctx.fillText(text, w / 2, h / 2 + 3);
+  });
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false });
+  const spr = new THREE.Sprite(mat);
+  const scale = (opts.size || 30) / ch;
+  spr.scale.set(cw * scale, ch * scale, 1);
+  spr.renderOrder = 30;
+  return spr;
+}
+function clearLabels() {
+  while (labelGroup.children.length) {
+    const s = labelGroup.children.pop();
+    s.material.map.dispose(); s.material.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Modes
+// ---------------------------------------------------------------------------
+let rigs = [];
+let mode = 'lineup';
+let frozenT = null;
+let curTime = 0;
+let lastTs = 0;
+const COL_ANIMS = ['idle', 'walk', 'windup', 'attack', 'hit', 'stagger', 'spawn'];
+const COL_LABELS = ['IDLE', 'WALK', 'WINDUP', 'ATTACK', 'HIT', 'STAGGER', 'SPAWN'];
+const VARIANT_LABELS = ['OLIVE', 'BROWN', 'TEAL'];
+const VARIANT_COLORS = ['#c3ca68', '#e8b470', '#86cfc5'];
+const PERF_ANIMS = ['walk', 'windup', 'attack', 'idle', 'walk', 'stagger'];
+
+function rigAnimForColumn(anim, t) {
+  // Perceptual showcase loops: every column is always "in character".
+  let animT = 0;
+  if (anim === 'windup') animT = 0.86 + 0.12 * Math.sin(t * 3.0);
+  else if (anim === 'attack') animT = 0.08 + 0.12 * (0.5 - 0.5 * Math.cos(t * 2.4));
+  else if (anim === 'hit') animT = 0.035 + 0.22 * (0.5 - 0.5 * Math.cos(t * 1.9));
+  else if (anim === 'stagger') animT = (t * 0.25) % 1;
+  else if (anim === 'spawn') animT = 0.14 + 0.22 * (0.5 - 0.5 * Math.cos(t * 2.1));
+  return animT;
+}
+
+function clearRigs() {
+  for (const r of rigs) {
+    if (r.rig && r.rig.dispose) { try { r.rig.dispose(); } catch (e) { /* ignore */ } }
+    else if (r.dispose) r.dispose();
+  }
+  rigs = [];
+}
+
+function buildLineup() {
+  const cols = 7, rows = 3, dx = 73, dz = 98, cx = 34;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const rig = createPenjarah3D(r);
+      const x = cx + (c - (cols - 1) / 2) * dx;
+      const z = (r - 1) * dz + 6;
+      rig.group.position.set(x, 0, z);
+      scene.add(rig.group);
+      rigs.push({ rig, mode: 'lineup', variant: r, anim: COL_ANIMS[c], offset: c * 0.37 + r * 0.21 });
+    }
+  }
+  for (let c = 0; c < cols; c++) {
+    const l = makeLabel(COL_LABELS[c], { size: 15.5, color: c === 2 || c === 3 ? '#ffbe66' : '#fff1d6' });
+    l.position.set(cx + (c - (cols - 1) / 2) * dx, 82, -dz * 1.8);
+    labelGroup.add(l);
+  }
+  for (let r = 0; r < rows; r++) {
+    const l = makeLabel(VARIANT_LABELS[r], { size: 12.5, color: VARIANT_COLORS[r] });
+    l.center.set(1, 0.5);
+    l.position.set(cx - (cols / 2) * dx - 4, 38, (r - 1) * dz + 6);
+    labelGroup.add(l);
+  }
+  camera.fov = 20;
+  camera.position.set(10, 360, 840);
+  camera.lookAt(10, 40, -14);
+  camera.updateProjectionMatrix();
+  stage.position.x = cx;
+  stage.scale.set(0.86, 1.05, 1);
+  hud.style.display = 'none';
+}
+
+function buildCloseup() {
+  // v0 idle, v1 full-draw windup, v2 mid-release attack
+  const defs = [
+    { v: 0, x: -61, z: 10, anim: 'idle' },
+    { v: 1, x: 0, z: 0, anim: 'windup' },
+    { v: 2, x: 61, z: 10, anim: 'attack' },
+  ];
+  for (const d of defs) {
+    const rig = createPenjarah3D(d.v);
+    rig.group.position.set(d.x, 0, d.z);
+    rig.group.rotation.y = d.anim === 'windup' ? -0.12 : d.anim === 'attack' ? 0.10 : 0;
+    scene.add(rig.group);
+    rigs.push({ rig, mode: 'closeup', variant: d.v, anim: d.anim });
+  }
+  const l0 = makeLabel('IDLE · V0 OLIVE', { size: 5.0, color: '#c3ca68' }); l0.position.set(-61, 83, 10); labelGroup.add(l0);
+  const l1 = makeLabel('WINDUP · V1 BROWN', { size: 5.0, color: '#e8b470' }); l1.position.set(0, 87, 0); labelGroup.add(l1);
+  const l2 = makeLabel('ATTACK · V2 TEAL', { size: 5.0, color: '#86cfc5' }); l2.position.set(61, 83, 10); labelGroup.add(l2);
+  camera.fov = 24;
+  camera.position.set(34, 96, 300);
+  camera.lookAt(2, 42, 4);
+  camera.updateProjectionMatrix();
+  stage.position.x = 0;
+  stage.scale.set(0.62, 0.62, 1);
+  hud.style.display = 'none';
+}
+
+function buildPerf() {
+  const cols = 6, rows = 6, dx = 98, dz = 88;
+  let n = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const v = (r + c) % 3;
+      const rig = createPenjarah3D(v);
+      rig.group.position.set((c - (cols - 1) / 2) * dx, 0, (r - (rows - 1) / 2) * dz);
+      rig.group.rotation.y = ((n % 5) - 2) * 0.09;
+      scene.add(rig.group);
+      rigs.push({ rig, mode: 'perf', variant: v, anim: PERF_ANIMS[n % PERF_ANIMS.length], offset: n * 0.43 });
+      n++;
+    }
+  }
+  camera.fov = 32;
+  camera.position.set(0, 405, 775);
+  camera.lookAt(0, 16, -6);
+  camera.updateProjectionMatrix();
+  stage.position.x = 0;
+  stage.scale.set(1.25, 1.3, 1);
+  hud.style.display = 'block';
+}
+
+function setMode(m) {
+  mode = ['lineup', 'closeup', 'perf'].includes(m) ? m : 'lineup';
+  clearRigs();
+  clearLabels();
+  if (mode === 'lineup') buildLineup();
+  else if (mode === 'closeup') buildCloseup();
+  else buildPerf();
+  resize();
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  renderer.domElement.style.width = w + 'px';
+  renderer.domElement.style.height = h + 'px';
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+function updateRigs(t, dt) {
+  if (mode === 'lineup') {
+    for (const r of rigs) {
+      const animT = rigAnimForColumn(r.anim, t + r.offset * 0.15);
+      r.rig.update({ anim: r.anim, animT, state: 'showcase', variant: r.variant }, t + r.offset, dt);
+    }
+  } else if (mode === 'closeup') {
+    for (const r of rigs) {
+      let animT = 0;
+      if (r.anim === 'windup') animT = 0.94 + 0.05 * Math.sin(t * 3.2);
+      else if (r.anim === 'attack') animT = 0.11 + 0.08 * (0.5 - 0.5 * Math.cos(t * 2.6));
+      r.rig.update({ anim: r.anim, animT, state: 'showcase', variant: r.variant }, t, dt);
+    }
+  } else {
+    for (const r of rigs) {
+      const tt = t + r.offset;
+      let animT = 0;
+      if (r.anim === 'windup') animT = (tt * 0.8) % 1;
+      else if (r.anim === 'attack') animT = (tt * 1.3 + 0.1) % 1;
+      else if (r.anim === 'stagger') animT = (tt * 0.4) % 1;
+      r.rig.update({ anim: r.anim, animT, state: 'showcase', variant: r.variant }, tt, dt);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Perf sampling
+// ---------------------------------------------------------------------------
+let meas = null;
+function startMeasure(frames) {
+  meas = { frames, n: 0, frameMs: [], cpuMs: [], last: performance.now(), calls: 0, tris: 0, firstT: performance.now() };
+  return new Promise((resolve) => {
+    meas.done = (stats) => resolve(stats);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+let lastCpu = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const rawDt = lastTs ? Math.min((ts - lastTs) / 1000, 0.05) : 0.016;
+  lastTs = ts;
+  if (frozenT !== null) curTime = frozenT; else curTime += rawDt;
+  const dt = frozenT !== null ? 0.016 : rawDt;
+  const t0 = performance.now();
+  updateRigs(curTime, dt);
+  renderer.render(scene, camera);
+  lastCpu = performance.now() - t0;
+
+  if (meas) {
+    const now = performance.now();
+    meas.n++;
+    meas.frameMs.push(now - meas.last);
+    meas.cpuMs.push(lastCpu);
+    meas.calls = renderer.info.render.calls;
+    meas.tris = renderer.info.render.triangles;
+    meas.last = now;
+    if (meas.n >= meas.frames) {
+      const m = meas; meas = null;
+      const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+      const sorted = m.cpuMs.slice().sort((a, b) => a - b);
+      const stats = {
+        frames: m.frames,
+        calls: m.calls, triangles: m.tris,
+        avgFrameMs: +avg(m.frameMs).toFixed(2),
+        fps: +(1000 / avg(m.frameMs)).toFixed(1),
+        avgCpuMs: +avg(m.cpuMs).toFixed(2),
+        maxCpuMs: +sorted[sorted.length - 1].toFixed(2),
+        p95CpuMs: +sorted[Math.floor(sorted.length * 0.95)].toFixed(2),
+        elapsedMs: +(now - m.firstT).toFixed(1),
+        programs: renderer.info.programs ? renderer.info.programs.length : 0,
+        rigs: rigs.length,
+      };
+      m.done(stats);
+    }
+  }
+  if (mode === 'perf' && !meas) {
+    hud.textContent = `PERF · ${rigs.length} CLONES\nDRAW CALLS ${renderer.info.render.calls} · TRIS ${renderer.info.render.triangles}\nCPU ${lastCpu.toFixed(2)} MS / FRAME`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Test API
+// ---------------------------------------------------------------------------
+function meshStats(rig) {
+  let meshes = 0, outlines = 0, sprites = 0, shadow = 0;
+  rig.group.traverse((o) => {
+    if (o.userData && o.userData.isOutline) { outlines++; return; }
+    if (o.isSprite) { sprites++; return; }
+    if (o.isMesh) { meshes++; if (o.userData && o.userData.isBlobShadow) shadow++; }
+  });
+  return { meshes, outlines, sprites, shadow, total: meshes + outlines + sprites };
+}
+
+const api = {
+  ready: false,
+  THREE, renderer, scene, camera,
+  get rigs() { return rigs; },
+  get mode() { return mode; },
+  setMode,
+  freeze(t) { frozenT = (t === null || t === undefined) ? null : t; },
+  setCamera(pos, look, fov) {
+    if (fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    camera.position.set(pos[0], pos[1], pos[2]);
+    camera.lookAt(look[0], look[1], look[2]);
+  },
+  startMeasure, meshStats,
+  probe(opts = {}) {
+    const rig = createPenjarah3D(opts.variant || 0, opts);
+    const parts = rig.group.userData.parts;
+    return {
+      rig, parts,
+      stats: meshStats(rig),
+      step(anim, animT, t, dt, n = 1) {
+        for (let i = 0; i < n; i++) rig.update({ anim, animT, state: 'probe', variant: opts.variant || 0 }, t + i * (dt || 0.016), dt || 0.016);
+      },
+      dispose() { rig.dispose(); },
+    };
+  },
+};
+
+// hash routing (#lineup | #closeup | #perf)
+function modeFromHash() {
+  const h = (location.hash || '').replace('#', '').toLowerCase();
+  return ['lineup', 'closeup', 'perf'].includes(h) ? h : 'lineup';
+}
+window.addEventListener('hashchange', () => setMode(modeFromHash()));
+
+setMode(modeFromHash());
+window.__PENJARAH = api;
+requestAnimationFrame(frame);
+requestAnimationFrame(() => { api.ready = true; });
+</script>
+</body>
+</html>

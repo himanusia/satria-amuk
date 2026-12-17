@@ -1,0 +1,24 @@
+import { launch } from './browser.mjs';
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const b = await launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+p.on('console', m => { if (m.type() === 'error') console.log('[err]', m.text().slice(0, 300)); if (m.type() === 'warning') console.log('[warn]', m.text().slice(0, 300)); });
+p.on('pageerror', e => console.log('[pageerror]', e.message.slice(0, 400)));
+await p.goto('http://localhost:5184/', { waitUntil: 'load' });
+await p.waitForFunction(() => !!window.__satria, null, { timeout: 20000 });
+await sleep(800);
+await p.click('#btn-bossrush'); await sleep(700);
+await p.click('.hero-card[data-hero="baruna"]'); await sleep(300);
+await p.screenshot({ path: 'tests/out/live3d_select.png' });
+await p.click('#btn-deploy'); await sleep(5200);
+await p.screenshot({ path: 'tests/out/live3d_bossrush_p1.png' });
+console.log('state1', await p.evaluate(() => { const g = window.__satria.game; return { screen: window.__satria.app.screen, boss: g.boss ? { k: g.boss.kind, st: g.boss.state, x: Math.round(g.boss.x), y: Math.round(g.boss.y), hp: g.boss.hp } : null, hasRig: !!(g.boss && g.boss.rig), hero: g.activeId, rig: !!g.heroRigs[g.activeId], calls: g._perf.calls, tris: g._perf.tris }; }));
+await sleep(2500);
+await p.screenshot({ path: 'tests/out/live3d_bossrush_p1b.png' });
+// phase 2
+await p.evaluate(() => { const g = window.__satria.game; const b = g.boss; b.invuln = 0; b.hp = 5; g.applyPlayerHit(b, { dmg: 500, knock: 0, hitstop: 0.02, heavy: true }, { sx: g.player.x, sy: g.player.y, angle: 0, dirX: 1, dirY: 0, color: '#ffd24a', heroId: g.activeId }); });
+await sleep(1600);
+await p.screenshot({ path: 'tests/out/live3d_bossrush_p2trans.png' });
+await sleep(3500);
+await p.screenshot({ path: 'tests/out/live3d_bossrush_p2.png' });
+console.log('state2', await p.evaluate(() => { const g = window.__satria.game; return { boss: g.boss ? { k: g.boss.kind, st: g.boss.state, phase: g.boss.phase, x: Math.round(g.boss.x), y: Math.round(g.boss.y), hp: g.boss.hp } : null, hasRig: !!(g.boss && g.boss.rig), rigH: g.boss?.rig?.height, calls: g._perf.calls, tris: g._perf.tris, fpsN: window.__satria.game._perf }; }));
+await b.close(); process.exit(0);

@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FX Particles 3D — preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #090c12; }
+    #c { display: block; width: 100vw; height: 100vh; }
+    #vig { pointer-events: none; position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 46%, rgba(3,5,9,.58) 100%); }
+    #hud { pointer-events: none; position: fixed; left: 26px; top: 22px; color: #f3ead8; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+    #hud .title { font-size: 12px; letter-spacing: 3.2px; color: #ffcf5a; font-weight: 700; }
+    #hud .cap { margin-top: 7px; font-size: 22px; font-weight: 800; letter-spacing: 1.6px; font-family: "Arial Black", Impact, ui-sans-serif, sans-serif; color: #fff5df; }
+    #hud .sub { margin-top: 5px; font-size: 11px; letter-spacing: 1.4px; color: rgba(236,228,214,.62); }
+    #stat { pointer-events: none; position: fixed; right: 26px; bottom: 20px; color: rgba(236,228,214,.72); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 11px; letter-spacing: 1.2px; text-align: right; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+    #stat b { color: #ffcf5a; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="vig"></div>
+  <div id="hud">
+    <div class="title">SATRIA AMUK 3D · FX PARTICLES</div>
+    <div class="cap" id="cap">STANDBY</div>
+    <div class="sub" id="sub">t = 0.00s</div>
+  </div>
+  <div id="stat"></div>
+  <script type="module">
+    import { THREE, canvasTexture, toonMat, mulberry32, part, blobShadow } from '/src/three/kit.js';
+    import { ParticleSystem3D } from '/src/three/fx_particles.js';
+
+    const canvas = document.getElementById('c');
+    const capEl = document.getElementById('cap');
+    const subEl = document.getElementById('sub');
+    const statEl = document.getElementById('stat');
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0e15);
+    scene.fog = new THREE.Fog(0x0a0e15, 1500, 3200);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 10, 6000);
+    camera.position.set(0, 770, 800);
+    camera.lookAt(0, 56, 4);
+    camera.updateMatrixWorld();
+
+    // ---- Lights ----
+    scene.add(new THREE.HemisphereLight(0xc9dcff, 0x2a1b15, 1.25));
+    const sun = new THREE.DirectionalLight(0xffe0b2, 2.35);
+    sun.position.set(-460, 920, 560);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -950; sun.shadow.camera.right = 950;
+    sun.shadow.camera.top = 800; sun.shadow.camera.bottom = -800;
+    sun.shadow.camera.near = 100; sun.shadow.camera.far = 2600;
+    sun.shadow.bias = -0.0008;
+    scene.add(sun);
+    const rim = new THREE.DirectionalLight(0x4c9bff, 0.75);
+    rim.position.set(620, 420, -620);
+    scene.add(rim);
+
+    // ---- Stone ground ----
+    function makeStoneTexture() {
+      const rand = mulberry32(7719);
+      return canvasTexture(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#1a1e25'; ctx.fillRect(0, 0, w, h);
+        const n = 4, s = w / n;
+        for (let j = 0; j < n; j++) {
+          for (let i = 0; i < n; i++) {
+            const shade = 44 + Math.floor(rand() * 18);
+            const blue = 6 + Math.floor(rand() * 8);
+            ctx.fillStyle = `rgb(${shade - 4},${shade + blue},${shade + 14 + blue})`;
+            ctx.fillRect(i * s + 3, j * s + 3, s - 6, s - 6);
+            // chiselled inner bevel
+            ctx.fillStyle = 'rgba(255,255,255,0.045)';
+            ctx.fillRect(i * s + 7, j * s + 7, s - 14, 5);
+            ctx.fillStyle = 'rgba(0,0,0,0.22)';
+            ctx.fillRect(i * s + 7, j * s + s - 14, s - 14, 7);
+            // stone mottling
+            for (let k = 0; k < 16; k++) {
+              const x = i * s + 8 + rand() * (s - 16), y = j * s + 8 + rand() * (s - 16);
+              const r = 5 + rand() * 18;
+              ctx.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.09)';
+              ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.35 + rand() * 0.5), rand() * 3, 0, Math.PI * 2); ctx.fill();
+            }
+            // occasional crack
+            if (rand() < 0.3) {
+              ctx.strokeStyle = 'rgba(8,10,14,0.5)'; ctx.lineWidth = 1.3 + rand();
+              let x = i * s + 14 + rand() * (s - 28), y = j * s + 12;
+              ctx.beginPath(); ctx.moveTo(x, y);
+              for (let k = 0; k < 4; k++) { x += (rand() - 0.5) * 22; y += s * 0.2; ctx.lineTo(x, y); }
+              ctx.stroke();
+            }
+          }
+        }
+        // grout highlight specks
+        for (let k = 0; k < 500; k++) {
+          ctx.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+          ctx.fillRect(rand() * w, rand() * h, 1 + rand() * 2, 1 + rand() * 2);
+        }
+      }, { repeat: [4.5, 3.6], anisotropy: renderer.capabilities.getMaxAnisotropy() });
+    }
+    const groundTex = makeStoneTexture();
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(3200, 2500),
+      toonMat(0xffffff, { map: groundTex })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, -120);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Arena rings
+    const ringMat1 = new THREE.MeshBasicMaterial({ color: 0xd8a64b, transparent: true, opacity: 0.32, depthWrite: false });
+    const ring1 = new THREE.Mesh(new THREE.RingGeometry(452, 466, 96), ringMat1);
+    ring1.rotation.x = -Math.PI / 2; ring1.position.set(0, 0.8, 0); ring1.renderOrder = 1; scene.add(ring1);
+    const ring2 = new THREE.Mesh(new THREE.RingGeometry(278, 284, 80), new THREE.MeshBasicMaterial({ color: 0x6fb6c9, transparent: true, opacity: 0.18, depthWrite: false }));
+    ring2.rotation.x = -Math.PI / 2; ring2.position.set(0, 0.8, 0); ring2.renderOrder = 1; scene.add(ring2);
+
+    // ---- Toon context props ----
+    function mkBox(w, h, d, color, x, y, z, opt = {}) {
+      const m = part(new THREE.BoxGeometry(w, h, d), color, {
+        pos: [x, y, z], rot: opt.rot, outline: opt.outline === undefined ? 1.065 : opt.outline,
+        emissive: opt.emissive, emissiveIntensity: opt.emissiveIntensity,
+      });
+      if (opt.cast !== false) { m.castShadow = true; for (const c of m.children) c.castShadow = false; }
+      return m;
+    }
+    function addBox(parent, w, h, d, color, x, y, z, opt = {}) {
+      const m = mkBox(w, h, d, color, x, y, z, opt);
+      parent.add(m);
+      return m;
+    }
+    function makeShadow(rx, rz) {
+      const s = blobShadow(rx, rz, 0.38, 1.2);
+      s.material.depthTest = true;
+      return s;
+    }
+
+    // Hero (toon blocks, ~135 units tall)
+    const hero = new THREE.Group();
+    hero.position.set(-175, 0, 26);
+    hero.rotation.y = 0.16;
+    hero.add(makeShadow(50, 22));
+    addBox(hero, 20, 46, 22, 0x232b3a, -13, 24, 0);
+    addBox(hero, 20, 46, 22, 0x232b3a, 13, 24, 0);
+    addBox(hero, 60, 78, 8, 0x5e1f24, -4, 62, -17, { rot: [0.08, 0, 0.1] });       // cape
+    addBox(hero, 48, 54, 28, 0xc7332c, 0, 74, 0);                                 // torso
+    addBox(hero, 52, 11, 30, 0xffc247, 1, 78, 1, { rot: [0, 0, 0.62], emissive: 0x4a2c00, emissiveIntensity: 0.4 }); // sash
+    addBox(hero, 22, 18, 30, 0xffc247, -31, 96, 0, { emissive: 0x4a2c00, emissiveIntensity: 0.35 });
+    addBox(hero, 22, 18, 30, 0xffc247, 31, 96, 0, { emissive: 0x4a2c00, emissiveIntensity: 0.35 });
+    addBox(hero, 18, 42, 20, 0xc7332c, -31, 68, 0, { rot: [0, 0, 0.12] });
+    addBox(hero, 18, 42, 20, 0xc7332c, 34, 76, 8, { rot: [-0.35, 0, -0.62] });
+    addBox(hero, 30, 30, 28, 0xf0c193, 0, 117, 1);                                // head
+    addBox(hero, 33, 13, 31, 0x241b1c, 0, 130, 0);                                // hair
+    addBox(hero, 35, 8, 32, 0xffd24a, 0, 122, 1, { emissive: 0x5a3500, emissiveIntensity: 0.5 }); // headband
+    // sword
+    const sword = new THREE.Group();
+    sword.position.set(42, 82, 12);
+    sword.rotation.z = -0.52;
+    addBox(sword, 12, 104, 5, 0xe9eff7, 0, 58, 0, { emissive: 0x2d3644, emissiveIntensity: 0.55 });
+    addBox(sword, 26, 9, 12, 0xffc247, 0, 6, 0, { emissive: 0x5a3500, emissiveIntensity: 0.45 });
+    addBox(sword, 9, 28, 9, 0x5b2c22, 0, -10, 0);
+    hero.add(sword);
+    scene.add(hero);
+
+    // Grunts
+    function makeGrunt(x, z, torsoColor, rotY, scale = 1) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z); g.rotation.y = rotY; g.scale.setScalar(scale);
+      g.add(makeShadow(38, 17));
+      addBox(g, 18, 38, 20, 0x23232f, -11, 20, 0);
+      addBox(g, 18, 38, 20, 0x23232f, 11, 20, 0);
+      addBox(g, 42, 44, 26, torsoColor, 0, 60, 0);
+      addBox(g, 48, 13, 29, 0x22222c, 0, 82, 0);
+      addBox(g, 27, 26, 25, 0xc9b7a2, 0, 99, 0);
+      addBox(g, 29, 9, 27, 0x191920, 0, 112, 0);
+      addBox(g, 19, 16, 28, 0x33333f, -27, 76, 0);
+      addBox(g, 19, 16, 28, 0x33333f, 27, 76, 0);
+      // club arm
+      const arm = new THREE.Group();
+      arm.position.set(-32, 66, 8); arm.rotation.z = 0.78;
+      addBox(arm, 13, 44, 14, 0x6a4a2e, 0, -4, 0);
+      addBox(arm, 23, 32, 24, 0x8a623c, 0, 32, 0);
+      g.add(arm);
+      // glowing eyes
+      addBox(g, 6, 4, 2, 0xffd24a, -7, 103, 13, { outline: 1.15, emissive: 0xff9a1a, emissiveIntensity: 0.8, cast: false });
+      addBox(g, 6, 4, 2, 0xffd24a, 7, 103, 13, { outline: 1.15, emissive: 0xff9a1a, emissiveIntensity: 0.8, cast: false });
+      scene.add(g);
+      return g;
+    }
+    const grunt1 = makeGrunt(56, -8, 0x5b3b7a, -0.25, 0.94);
+    const grunt2 = makeGrunt(208, 30, 0x3d4f8f, -0.12, 1.0);
+    const grunt3 = makeGrunt(358, -58, 0x7a3a43, -0.3, 0.9);
+
+    // Crate stack (top crate breaks at t=1.85)
+    function makeCrate(size, x, y, z, rotY) {
+      const g = new THREE.Group();
+      g.position.set(x, y, z); g.rotation.y = rotY;
+      const half = size / 2;
+      addBox(g, size, size, size, 0xa36e3e, 0, 0, 0);
+      const s = size * 0.11;
+      for (const sx of [-1, 1]) {
+        addBox(g, s, size * 1.02, s, 0x6d4626, sx * (half - s * 0.45), 0, half + 1, { outline: 1.0 });
+        addBox(g, s, size * 1.02, s, 0x6d4626, sx * (half - s * 0.45), 0, -half - 1, { outline: 1.0 });
+      }
+      addBox(g, size * 1.03, s, s, 0x6d4626, 0, half - s * 0.45, half + 1, { outline: 1.0 });
+      addBox(g, size * 1.03, s, s, 0x6d4626, 0, -half + s * 0.45, half + 1, { outline: 1.0 });
+      addBox(g, size * 0.72, size * 0.12, 4, 0xffc247, 0, 0, half + 2.5, { outline: 1.02, emissive: 0x4a2c00, emissiveIntensity: 0.35 });
+      return g;
+    }
+    const crateBase = makeCrate(68, 420, 34, 96, 0.18);
+    const crateTop = makeCrate(56, 424, 98, 92, -0.22);
+    scene.add(crateBase, crateTop);
+
+    // Colourful supply boxes & pillars for context
+    const supply1 = new THREE.Group(); supply1.position.set(-510, 0, -140);
+    addBox(supply1, 66, 54, 60, 0x277f8c, 0, 27, 0);
+    addBox(supply1, 54, 42, 50, 0xffc247, 4, 75, 2, { rot: [0, 0.25, 0], emissive: 0x4a2c00, emissiveIntensity: 0.3 });
+    addBox(supply1, 46, 36, 44, 0xc4463b, -62, 18, 20, { rot: [0, -0.3, 0] });
+    scene.add(supply1);
+    const supply2 = new THREE.Group(); supply2.position.set(548, 0, -185);
+    addBox(supply2, 58, 58, 58, 0x7d4a8e, 0, 29, 0, { rot: [0, 0.3, 0] });
+    addBox(supply2, 44, 44, 44, 0x3d8f6a, 0, 80, 0, { rot: [0, -0.15, 0] });
+    scene.add(supply2);
+
+    function makePillar(x, z, bannerColor) {
+      const g = new THREE.Group(); g.position.set(x, 0, z);
+      g.add(makeShadow(64, 28));
+      addBox(g, 84, 26, 84, 0x59616e, 0, 13, 0);
+      addBox(g, 62, 205, 62, 0x6c7684, 0, 126, 0);
+      addBox(g, 92, 24, 92, 0x7e8998, 0, 240, 0);
+      addBox(g, 72, 18, 72, 0x4d5561, 0, 260, 0);
+      addBox(g, 12, 118, 4, bannerColor, 0, 138, 35, { outline: 1.04, emissive: 0x2a0c0c, emissiveIntensity: 0.25 });
+      addBox(g, 42, 8, 6, 0xffc247, 0, 184, 36, { outline: 1.03, emissive: 0x4a2c00, emissiveIntensity: 0.35 });
+      scene.add(g);
+    }
+    makePillar(-548, -258, 0xa62f2f);
+    makePillar(565, -272, 0xa62f2f);
+
+    // Small puddle where bubbles rise
+    const puddle = new THREE.Mesh(
+      new THREE.CircleGeometry(92, 40),
+      new THREE.MeshBasicMaterial({ color: 0x1f7f9e, transparent: true, opacity: 0.42, depthWrite: false })
+    );
+    puddle.rotation.x = -Math.PI / 2; puddle.scale.set(1, 0.62, 1); puddle.position.set(-468, 1.1, 96); puddle.renderOrder = 1;
+    scene.add(puddle);
+    const puddleRim = new THREE.Mesh(
+      new THREE.RingGeometry(90, 97, 40),
+      new THREE.MeshBasicMaterial({ color: 0x74e8ff, transparent: true, opacity: 0.4, depthWrite: false })
+    );
+    puddleRim.rotation.x = -Math.PI / 2; puddleRim.scale.set(1, 0.62, 1); puddleRim.position.set(-468, 1.2, 96); puddleRim.renderOrder = 1;
+    scene.add(puddleRim);
+
+    // ---- Particles ----
+    const fx = new ParticleSystem3D(scene, { max: 1400, rng: mulberry32(20261217) });
+    window.fx = fx;
+
+    // ---- HUD ----
+    let caption = 'STANDBY';
+    function setCaption(c) { caption = c; capEl.textContent = c; }
+    function refreshStat() {
+      const st = fx.stats();
+      statEl.innerHTML = `<b>${st.active}</b> / ${st.max} live particles · 10 pooled types`;
+    }
+    function updateHud() {
+      subEl.textContent = `t = ${simTime.toFixed(2)}s`;
+      refreshStat();
+    }
+
+    // ---- Scripted 6s showcase ----
+    const T_CRATE = 1.85;
+    const T_ARROW_START = 3.58;
+    const events = [];
+    const ev = (t, cap, fn) => events.push({ t, cap, fn });
+    let crateBroken = false;
+
+    // pre-plan arrow rain shots + timed impacts
+    const shotRng = mulberry32(9173);
+    const arrowTargets = [
+      [30, 4], [86, 46], [-6, 62], [120, -22], [166, 74], [212, 10],
+      [252, 96], [286, -36], [322, 40], [372, -70], [398, 12], [444, 72],
+      [70, -86], [180, -78], [268, -112], [350, 96], [132, 112], [-44, -64],
+      [468, -30], [-8, 112], [226, 132], [304, 130], [118, 74], [246, 58],
+      [398, -26], [46, 104], [-64, 30], [172, 18], [322, 112], [470, 30],
+    ];
+    const arrowShots = [];
+    const impacts = [];
+    for (let i = 0; i < arrowTargets.length; i++) {
+      const [tx, tz] = arrowTargets[i];
+      const delay = 0.10 + (i / arrowTargets.length) * 0.44 + shotRng() * 0.04;
+      const life = 0.40 + shotRng() * 0.10;
+      const size = 25 + shotRng() * 7;
+      arrowShots.push({ tx, tz, delay, life, size });
+      impacts.push({ t: T_ARROW_START + delay + life - 0.015, tx, tz, big: i % 5 === 0, smoke: i % 4 === 0 });
+    }
+
+    function breakCrate() {
+      crateBroken = true;
+      crateTop.visible = false;
+    }
+
+    // 0.05 ambient embers
+    ev(0.05, 'AMBIENT EMBERS', () => {
+      fx.burst(-150, 88, 22, { type: 'ember', count: 18, speed: 45, up: 70, life: 1.9, size: 5.8, spread: 1.3 });
+      fx.burst(215, 82, 26, { type: 'ember', count: 14, speed: 42, up: 65, life: 1.9, size: 5.6, spread: 1.4 });
+      fx.burst(390, 70, 80, { type: 'ember', count: 10, speed: 40, up: 60, life: 1.8, size: 5.4, spread: 1.2 });
+    });
+
+    // opening slash hit on grunt1
+    ev(0.22, 'SLASH HIT', () => {
+      fx.burst(42, 84, 2, {
+        type: 'spark', count: 24, speed: 540, size: 6, life: 0.46, gravity: 720, up: 160,
+        dirX: 0.72, dirY: 0.32, dirZ: 0.22, cone: 0.92,
+      });
+      fx.burst(46, 82, 4, { type: 'dot', count: 11, speed: 390, size: 6.4, life: 0.5, up: 230 });
+      fx.burst(46, 86, 4, { type: 'star', count: 3, size: 11, speed: 130, up: 90, life: 0.55 });
+      fx.burst(40, 80, 2, { type: 'smoke', count: 4, size: 52, speed: 34, up: 42, life: 0.85 });
+      fx.burst(46, 84, 4, { type: 'ember', count: 7, speed: 70, up: 90, life: 1.15, size: 5.6 });
+    });
+    ev(0.62, 'SLASH HIT', () => {
+      fx.burst(64, 78, -2, {
+        type: 'spark', count: 20, speed: 470, size: 5.6, life: 0.44, gravity: 700, up: 200,
+        dirX: 0.3, dirY: 0.75, dirZ: 0.2, cone: 0.88,
+      });
+      fx.burst(62, 78, -2, { type: 'dot', count: 8, speed: 320, size: 5.8, life: 0.46, up: 250 });
+      fx.burst(64, 84, 0, { type: 'star', count: 2, size: 10, speed: 110, up: 90, life: 0.55 });
+      fx.burst(62, 84, 0, { type: 'ember', count: 5, speed: 60, up: 80, life: 1.0, size: 5.4 });
+    });
+
+    // big combo hit on grunt2 -> PEAK at 1.2s
+    ev(0.97, 'COMBO HIT', () => {
+      fx.burst(206, 88, 34, {
+        type: 'spark', count: 36, speed: 570, size: 6.6, life: 0.58, gravity: 660, up: 150,
+        dirX: -0.5, dirY: 0.42, dirZ: 0.28, cone: 1.28,
+      });
+      fx.burst(204, 84, 32, { type: 'dot', count: 15, speed: 440, size: 7.0, life: 0.56, up: 235, gravity: 800 });
+      fx.burst(206, 92, 34, { type: 'star', count: 5, size: 12.5, speed: 170, up: 120, life: 0.78 });
+      fx.burst(202, 82, 30, { type: 'smoke', count: 4, size: 64, speed: 38, up: 50, life: 0.95 });
+      fx.burst(202, 88, 30, { type: 'ember', count: 9, speed: 80, up: 105, life: 1.25, size: 6.0 });
+    });
+    ev(1.075, 'COMBO HIT', () => {
+      fx.burst(62, 82, 0, {
+        type: 'spark', count: 22, speed: 510, size: 6, life: 0.5, gravity: 680, up: 240,
+        dirX: -0.15, dirY: 0.8, dirZ: 0.2, cone: 1.15,
+      });
+      fx.burst(62, 80, 0, { type: 'dot', count: 10, speed: 380, size: 6.1, life: 0.5, up: 250 });
+      fx.burst(68, 88, 2, { type: 'star', count: 2, size: 10.5, speed: 140, up: 100, life: 0.65 });
+    });
+    // kill payout: banknotes + coins
+    ev(1.0, 'KILL PAYOUT', () => {
+      fx.burst(208, 86, 32, {
+        type: 'paper', count: 28, speed: 310, up: 430, life: 1.62, size: 36, gravity: 270, drag: 1.45, spread: 1.1, lifeVar: 0.2,
+      });
+      fx.burst(208, 84, 32, { type: 'coin', count: 10, speed: 250, up: 470, life: 1.2, size: 14.5, spread: 1.05 });
+      fx.burst(208, 88, 32, { type: 'star', count: 5, size: 11.5, speed: 140, up: 130, life: 0.8 });
+      fx.burst(208, 86, 32, { type: 'ember', count: 8, speed: 85, up: 115, life: 1.3, size: 6.0 });
+      fx.burst(208, 92, 32, { type: 'smoke', count: 4, size: 68, speed: 40, up: 52, life: 1.05, colors: [0xd2c1b0, 0xae9c8c, 0xe2cfb7] });
+    });
+
+    // crate smashed -> debris + dust + loot
+    ev(T_CRATE, 'CRATE BREAK', () => {
+      breakCrate();
+      fx.burst(422, 58, 92, {
+        type: 'debris', count: 32, speed: 390, up: 350, life: 1.25, size: 15, gravity: 1120, drag: 0.5, spread: 1.05,
+        colors: [0xa36e3e, 0x6d4626, 0x8f5f36, 0x9aa6b2, 0xcfd6dd, 0x7a4f2c],
+      });
+      fx.burst(422, 72, 92, { type: 'smoke', count: 8, size: 78, speed: 46, up: 50, life: 1.1, colors: [0xd8c6b2, 0xb5a292, 0xe6d1b8] });
+      fx.burst(422, 78, 92, { type: 'spark', count: 16, speed: 420, size: 6.2, life: 0.42, up: 150, gravity: 800 });
+      fx.burst(422, 74, 92, { type: 'ember', count: 8, speed: 60, up: 80, life: 1.1, size: 5.8 });
+    });
+    ev(1.93, 'LOOT FOUNTAIN', () => {
+      fx.burst(424, 60, 92, { type: 'coin', count: 17, speed: 265, up: 500, life: 1.3, size: 15, spread: 1.08 });
+      fx.burst(422, 62, 92, {
+        type: 'paper', count: 22, speed: 285, up: 455, life: 1.75, size: 37, gravity: 270, drag: 1.45, spread: 1.12, lifeVar: 0.22,
+      });
+      fx.burst(424, 68, 92, { type: 'star', count: 7, size: 11.5, speed: 160, up: 130, life: 0.85 });
+      fx.burst(424, 64, 92, { type: 'ember', count: 7, speed: 70, up: 95, life: 1.2, size: 5.8 });
+    });
+    ev(2.14, 'LOOT FOUNTAIN', () => {
+      fx.burst(322, 52, 62, {
+        type: 'paper', count: 12, speed: 275, up: 410, life: 1.65, size: 35, gravity: 270, drag: 1.45, spread: 1.1,
+      });
+      fx.burst(318, 46, 60, { type: 'coin', count: 8, speed: 220, up: 420, life: 1.15, size: 14.5 });
+    });
+
+    // heal sparkle + bubbles (screenshot 3.4s is a bonus look at these types)
+    ev(2.82, 'HEAL SPARKLE', () => {
+      fx.burst(-175, 74, 26, {
+        type: 'star', count: 28, speed: 110, up: 205, life: 1.3, size: 11.5, gravity: -75, drag: 1.45, spread: 1.6,
+        colors: [0x9dffb0, 0xffe98a, 0x7ef0d0, 0xffffff, 0xb8ffcf], sizeVar: 0.4,
+      });
+      fx.burst(-175, 82, 26, {
+        type: 'ember', count: 12, speed: 48, up: 85, life: 1.25, size: 5.4, spread: 1.3,
+        colors: [0x9dffb0, 0xd8ffb0, 0xfff0a0],
+      });
+    });
+    ev(3.02, 'BUBBLE BLOOM', () => {
+      fx.burst(-466, 16, 96, {
+        type: 'bubble', count: 24, speed: 86, up: 108, life: 1.6, size: 23, spread: 1.9, gravity: -105, drag: 0.7,
+      });
+      fx.burst(-476, 18, 104, { type: 'bubble', count: 14, speed: 74, up: 95, life: 1.5, size: 19, delay: 0.12, spread: 1.8 });
+      fx.burst(-456, 20, 88, { type: 'bubble', count: 12, speed: 70, up: 96, life: 1.55, size: 17, delay: 0.26, spread: 1.8 });
+      fx.burst(-466, 26, 96, { type: 'star', count: 5, size: 10, speed: 80, up: 100, life: 0.9, colors: [0x9ff2ff, 0xffffff, 0x66e6ff] });
+    });
+    ev(3.12, 'HEAL SPARKLE', () => {
+      fx.burst(-175, 86, 26, {
+        type: 'star', count: 18, speed: 95, up: 175, life: 1.15, size: 10.5, gravity: -60, drag: 1.4, spread: 1.5, delay: 0.12,
+        colors: [0x9dffb0, 0xffe98a, 0x7ef0d0, 0xffffff],
+      });
+    });
+    ev(3.32, 'HEAL SPARKLE', () => {
+      fx.burst(-175, 78, 26, {
+        type: 'star', count: 14, speed: 85, up: 165, life: 1.1, size: 9.5, gravity: -60, drag: 1.4, spread: 1.5, delay: 0.15,
+        colors: [0x9dffb0, 0xffe98a, 0xffffff],
+      });
+    });
+
+    // KENARI ultimate: fire arrow rain -> PEAK at 4.2s
+    ev(T_ARROW_START, 'KENARI · ARROW RAIN', () => {
+      for (const s of arrowShots) {
+        fx.burst(s.tx, 0, s.tz, {
+          type: 'rainarrow', count: 1, size: s.size, life: s.life, delay: s.delay, lifeVar: 0, floorY: 0,
+        });
+      }
+      // a wave of embers left by the summoning sweep
+      fx.burst(140, 120, 20, { type: 'ember', count: 20, speed: 95, up: 105, life: 1.25, size: 6.0, spread: 2.2 });
+    });
+    for (const im of impacts) {
+      ev(im.t, '', () => {
+        const s = im.big ? 1.35 : 1.0;
+        fx.burst(im.tx, 20, im.tz, {
+          type: 'spark', count: Math.round(10 * s), speed: 330 * s, size: 6.2, life: 0.44, gravity: 720, up: 250,
+          dirX: 0, dirY: 0.75, dirZ: 0, cone: 1.25, colors: [0xffb23a, 0xffe08a, 0xff6a1a, 0xffffff],
+        });
+        if (im.big) {
+          fx.burst(im.tx, 22, im.tz, {
+            type: 'dot', count: 6, speed: 270, size: 6.4, life: 0.46, up: 230, gravity: 760,
+            colors: [0xffb23a, 0xffe08a, 0xff6a1a],
+          });
+          fx.burst(im.tx, 26, im.tz, { type: 'star', count: 2, size: 10.5, speed: 100, up: 90, life: 0.55, colors: [0xffd24a, 0xfff2c0] });
+        }
+        fx.burst(im.tx, 26, im.tz, {
+          type: 'ember', count: im.big ? 7 : 4, speed: 55, up: 105, life: 0.95, size: 5.6, spread: 1.2,
+          colors: [0xff8a24, 0xffbf45, 0xff5a1a],
+        });
+        if (im.smoke) {
+          fx.burst(im.tx, 24, im.tz, {
+            type: 'smoke', count: im.big ? 3 : 2, size: 62, speed: 34, up: 45, life: 1.0, delay: 0.03,
+            colors: [0xc2ab95, 0xd0b498, 0xa89182],
+          });
+        }
+      });
+    }
+
+    // after-peak celebration to round out the 6s loop
+    ev(4.92, 'VICTORY SPOILS', () => {
+      fx.burst(200, 70, 30, { type: 'paper', count: 26, speed: 340, up: 470, life: 1.72, size: 36, gravity: 260, drag: 1.4, spread: 1.3 });
+      fx.burst(205, 66, 30, { type: 'coin', count: 14, speed: 280, up: 500, life: 1.3, size: 15, spread: 1.15 });
+      fx.burst(200, 82, 30, { type: 'star', count: 8, size: 12, speed: 150, up: 120, life: 0.9 });
+    });
+    ev(5.25, 'VICTORY SPOILS', () => {
+      fx.burst(360, 60, -58, { type: 'paper', count: 14, speed: 280, up: 420, life: 1.65, size: 34, gravity: 260, drag: 1.4, spread: 1.2 });
+      fx.burst(356, 55, -56, { type: 'coin', count: 9, speed: 240, up: 450, life: 1.22, size: 14.5 });
+      fx.burst(-174, 80, 26, { type: 'star', count: 12, size: 10.5, speed: 85, up: 155, life: 1.2, gravity: -60, drag: 1.4, spread: 1.4, colors: [0x9dffb0, 0xffe98a, 0xffffff] });
+      fx.burst(-200, 70, 26, { type: 'ember', count: 12, speed: 55, up: 90, life: 1.3, size: 5.6, colors: [0xffbf45, 0xff8a24] });
+    });
+    events.sort((a, b) => a.t - b.t);
+
+    // ---- Playback ----
+    let simTime = 0;
+    let eventIdx = 0;
+    let playing = true;
+    let acc = 0;
+    let lastNow = performance.now();
+    const STEP = 1 / 60;
+    const LOOP_END = 6.4;
+
+    function reset() {
+      fx.clear();
+      simTime = 0; eventIdx = 0; acc = 0;
+      crateBroken = false;
+      crateTop.visible = true;
+      setCaption('STANDBY');
+      updateHud();
+    }
+
+    function fireEvents(upTo) {
+      while (eventIdx < events.length && events[eventIdx].t <= upTo + 1e-6) {
+        const e = events[eventIdx++];
+        if (e.cap) setCaption(e.cap);
+        e.fn();
+      }
+    }
+
+    function stepSim(dt) {
+      fireEvents(simTime);
+      fx.update(dt, simTime + dt);
+      simTime += dt;
+    }
+
+    function render() {
+      renderer.render(scene, camera);
+      refreshStat();
+    }
+
+    function advanceTo(target) {
+      target = Math.max(simTime, finiteTarget(target));
+      let guard = 0;
+      while (simTime < target - 1e-6 && guard++ < 2000) {
+        const dt = Math.min(STEP, target - simTime);
+        stepSim(dt);
+      }
+      updateHud();
+      render();
+      return simTime;
+    }
+    function finiteTarget(t) { return Number.isFinite(+t) ? +t : simTime; }
+
+    function seek(t) {
+      reset();
+      return advanceTo(t);
+    }
+
+    function frame(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+      lastNow = now;
+      if (playing) {
+        acc += dt;
+        let guard = 0;
+        while (acc >= STEP && guard++ < 4) {
+          stepSim(STEP);
+          acc -= STEP;
+          if (simTime >= LOOP_END) {
+            reset();
+            setCaption('STANDBY');
+          }
+        }
+        if (simTime === 0) fireEvents(0);
+        render();
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // ---- Stress benchmark: 1200 live (120 per type), 120 frames ----
+    function stress(count = 1200, frames = 120) {
+      playing = false;
+      reset();
+      setCaption('STRESS TEST');
+      const types = ['spark', 'dot', 'ember', 'smoke', 'paper', 'debris', 'bubble', 'coin', 'star', 'rainarrow'];
+      const spots = [
+        [-120, 96, 20], [60, 90, 10], [210, 84, 30], [-380, 70, 60], [360, 120, 60],
+        [420, 62, 92], [-450, 34, 96], [250, 70, -40], [0, 110, 0], [120, 40, 60],
+      ];
+      const per = Math.floor(count / types.length);
+      const rem = count - per * types.length;
+      // life=2.45s > 2.0s measured window, so every particle stays alive for all 120 frames
+      for (let i = 0; i < types.length; i++) {
+        const type = types[i];
+        const [x, y, z] = spots[i];
+        const n = per + (i < rem ? 1 : 0);
+        // emit in seeded sub-bursts for mixed heap ordering and realistic burst() pressure
+        let left = n;
+        let k = 0;
+        while (left > 0) {
+          const c = Math.min(left, 12);
+          fx.burst(x + ((k % 3) - 1) * 26, y, z + ((k % 2) ? 14 : -14), {
+            type, count: c, life: 2.45, lifeVar: 0, delay: 0, gravity: 0, up: type === 'rainarrow' ? 0 : 12, speed: type === 'rainarrow' ? 0 : 55,
+          });
+          left -= c; k++;
+        }
+      }
+      // warm-up (not measured)
+      for (let f = 0; f < 8; f++) { fx.update(STEP, 100 + f * STEP); renderer.render(scene, camera); }
+      const activeBefore = fx.stats().active;
+      const times = new Float64Array(frames);
+      let fullTotal = 0;
+      for (let f = 0; f < frames; f++) {
+        const t0 = performance.now();
+        fx.update(STEP, 200 + f * STEP);
+        const t1 = performance.now();
+        renderer.render(scene, camera);
+        const t2 = performance.now();
+        times[f] = t1 - t0;
+        fullTotal += t2 - t0;
+      }
+      const activeAfter = fx.stats().active;
+      let sum = 0, mx = 0;
+      const sorted = Array.from(times).sort((a, b) => a - b);
+      for (let i = 0; i < frames; i++) { sum += times[i]; if (times[i] > mx) mx = times[i]; }
+      const info = renderer.info;
+      const res = {
+        requested: count,
+        activeBefore,
+        activeAfter,
+        frames,
+        avgUpdateMs: +(sum / frames).toFixed(4),
+        p95UpdateMs: +sorted[Math.floor(frames * 0.95)].toFixed(4),
+        maxUpdateMs: +mx.toFixed(4),
+        avgFullFrameMs: +(fullTotal / frames).toFixed(3),
+        renderInfo: {
+          calls: info.render.calls,
+          triangles: info.render.triangles,
+          points: info.render.points,
+          lines: info.render.lines,
+          geometries: info.memory.geometries,
+          textures: info.memory.textures,
+          programs: info.programs ? info.programs.length : 0,
+        },
+      };
+      // Particle-only GPU cost: hide the context scene (its toon boxes/outlines/shadows dominate calls).
+      const hidden = [];
+      for (const c of scene.children) { if (c !== fx.group && c.visible) { hidden.push(c); c.visible = false; } }
+      renderer.render(scene, camera);
+      res.particleRenderInfo = {
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        points: renderer.info.render.points,
+      };
+      for (const c of hidden) c.visible = true;
+      updateHud();
+      renderer.render(scene, camera);
+      window.__stressResult = res;
+      return res;
+    }
+
+    window.PP = {
+      THREE, scene, camera, renderer, fx, events,
+      pause() { playing = false; },
+      play() { playing = true; lastNow = performance.now(); acc = 0; },
+      reset, seek, advanceTo, stress, render,
+      getTime: () => simTime,
+      get playing() { return playing; },
+    };
+
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      render();
+    });
+
+    reset();
+    render();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

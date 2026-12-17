@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>3D Title preview — SATRIA AMUK</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; background: #0d0a12; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import { buildTitleScene } from '/src/three/title_scene.js';
+    import { toonMat, addOutline, G } from '/src/three/kit.js';
+
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.setPixelRatio(1);
+
+    const scene = new THREE.Scene();
+    const built = buildTitleScene(scene);
+    scene.background = new THREE.Color(built.background);
+    scene.fog = new THREE.Fog(built.fog.color, built.fog.near, built.fog.far);
+
+    const camera = new THREE.PerspectiveCamera(built.camera.fov, 1, 5, 6500);
+    const camLook = new THREE.Vector3();
+
+    // Hero dummies: simple colored capsules (red / gold / blue), ~112 units tall.
+    const dummyGroup = new THREE.Group();
+    scene.add(dummyGroup);
+    const DUMMY_COLS = { lodaya: 0xd8342c, kenari: 0xf2b632, baruna: 0x2f8fd8 };
+    const dummies = {};
+    for (const k of ['lodaya', 'kenari', 'baruna']) {
+      const s = built.heroSlots[k];
+      const g = new THREE.Group();
+      g.position.fromArray(s.pos);
+      g.rotation.y = s.rotY;
+      g.scale.setScalar(s.scale);
+      const cap = new THREE.Mesh(G.capsule(22, 68, 6, 14), toonMat(DUMMY_COLS[k]));
+      cap.position.y = 56;
+      addOutline(cap, 1.055, 0x160b0e);
+      g.add(cap);
+      dummyGroup.add(g);
+      dummies[k] = g;
+    }
+
+    let W = 1440, H = 900, currentTime = 0;
+    function resize(w, h) {
+      W = w; H = h;
+      renderer.setSize(w, h, false);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    resize(window.innerWidth || 1440, window.innerHeight || 900);
+
+    function applyState(t) {
+      currentTime = t;
+      built.update(0, t);
+      camera.position.fromArray(built.camera.position);
+      camLook.fromArray(built.camera.lookAt);
+      camera.lookAt(camLook);
+      camera.updateMatrixWorld(true);
+    }
+
+    function skyFrac(v) {
+      // world point -> [screen fraction x from left, y from top]
+      const p = new THREE.Vector3(v[0], v[1], v[2]).project(camera);
+      return [+(p.x * 0.5 + 0.5).toFixed(4), +(1 - (p.y * 0.5 + 0.5)).toFixed(4)];
+    }
+
+    const TS = {
+      built, scene, camera, renderer, dummyGroup, dummies,
+      pause: true,
+      resize,
+      renderAt(t, withDummies = true) {
+        applyState(t);
+        dummyGroup.visible = withDummies;
+        renderer.render(scene, camera);
+      },
+      setDummies(v) { dummyGroup.visible = v; },
+      project() {
+        const out = { heroes: {}, env: {} };
+        for (const k of ['lodaya', 'kenari', 'baruna']) {
+          const s = built.heroSlots[k];
+          const [x, y] = s.pos;
+          out.heroes[k] = {
+            pos: s.pos, rotY: s.rotY, scale: s.scale,
+            feet: skyFrac([x, 0, z0(s)]),
+            head: skyFrac([x, 112 * s.scale, z0(s)]),
+            mid: skyFrac([x, 56 * s.scale, z0(s)]),
+          };
+        }
+        function z0(s) { return s.pos[2]; }
+        for (const k of Object.keys(out.heroes)) {
+          const h = out.heroes[k];
+          h.heightFrac = +(h.feet[1] - h.head[1]).toFixed(4);
+        }
+        out.env.towerTop = skyFrac([-99, 650, -560]);
+        out.env.towerBase = skyFrac([-99, 0, -560]);
+        out.env.towerEdgeLeft = skyFrac([-99 - 122, 230, -560]);
+        out.env.towerEdgeRight = skyFrac([-99 + 122, 230, -560]);
+        out.env.sunCenter = skyFrac([54, 395, -1380]);
+        out.env.sunLeft = skyFrac([54 - 310, 395, -1380]);
+        out.env.sunRight = skyFrac([54 + 310, 395, -1380]);
+        out.env.sunTop = skyFrac([54, 395 + 310, -1380]);
+        out.env.sunBottom = skyFrac([54, 395 - 310, -1380]);
+        out.env.medallion = skyFrac([-140, 0, 420]);
+        out.env.monasTop = skyFrac([-151, 191, -980]);
+        return out;
+      },
+      info() {
+        const r = renderer.info.render;
+        return { calls: r.calls, triangles: r.triangles, points: r.points, lines: r.lines, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
+      },
+      perf(updates = 800, frames = 30) {
+        // update() cost
+        const t0 = performance.now();
+        for (let i = 0; i < updates; i++) built.update(1 / 60, currentTime + i / 60);
+        const upd = (performance.now() - t0) / updates;
+        // render submit cost
+        applyState(2.6);
+        dummyGroup.visible = false;
+        const gl = renderer.getContext();
+        const t1 = performance.now();
+        for (let i = 0; i < frames; i++) renderer.render(scene, camera);
+        const sub = (performance.now() - t1) / frames;
+        const t2 = performance.now();
+        for (let i = 0; i < frames; i++) { renderer.render(scene, camera); gl.finish(); }
+        const flush = (performance.now() - t2) / frames;
+        applyState(2.6);
+        renderer.render(scene, camera);
+        return {
+          updateMs: +upd.toFixed(4), submitMs: +sub.toFixed(3), flushedMs: +flush.toFixed(3),
+          calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+        };
+      },
+      frame(t) {
+        if (TS.pause) return;
+        applyState(t);
+        dummyGroup.visible = true;
+        renderer.render(scene, camera);
+      },
+    };
+    window.TS = TS;
+
+    applyState(2.6);
+    renderer.render(scene, camera);
+
+    let last = performance.now(), tAcc = 2.6;
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!TS.pause) { tAcc += dt; TS.frame(tAcc); }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

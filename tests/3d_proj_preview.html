@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Projectiles 3D preview — SATRIA AMUK</title>
+<link rel="icon" href="data:," />
+<style>
+  html, body { margin: 0; padding: 0; background: #050b16; overflow: hidden; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  #stage { position: relative; width: 1600px; height: 900px; overflow: hidden; }
+  canvas { display: block; width: 1600px; height: 900px; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  .chip {
+    position: absolute; transform: translate(-50%, 0); white-space: nowrap;
+    font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #ffe9b0; background: rgba(6, 14, 28, 0.74); border: 1px solid rgba(255, 208, 110, 0.34);
+    padding: 5px 11px 5px 10px; border-radius: 999px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  }
+  .chip b { color: #fff7df; font-weight: 800; }
+  .chip i { font-style: normal; color: #8fb8e8; font-weight: 600; letter-spacing: 0.06em; }
+  #hud { position: absolute; left: 26px; top: 22px; color: #dce9ff; pointer-events: none; }
+  #hud h1 { margin: 0; font-size: 19px; letter-spacing: 0.16em; font-weight: 800; color: #fff3d0; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+  #hud p { margin: 6px 0 0; font-size: 12.5px; letter-spacing: 0.07em; color: #8fb0d8; text-transform: uppercase; }
+  #foot { position: absolute; right: 26px; bottom: 20px; color: #7e9cc4; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
+  #modeTag { position: absolute; left: 26px; bottom: 20px; color: #ffd88a; font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c" width="1600" height="900"></canvas>
+  <div id="labels"></div>
+  <div id="hud"><h1>PROJECTILES 3D — SATRIA AMUK</h1><p id="sub">lineup · camera 3/4 front-side &amp; above · forward = +Z (toward camera-right)</p></div>
+  <div id="modeTag"></div>
+  <div id="foot">src/three/projectiles3d.js · procedural · no lights in groups</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { createProjectile3D } from '/src/three/projectiles3d.js';
+
+const W = 1600, H = 900;
+const canvas = document.getElementById('c');
+const labelsEl = document.getElementById('labels');
+const subEl = document.getElementById('sub');
+const tagEl = document.getElementById('modeTag');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060d1c);
+scene.fog = new THREE.Fog(0x060d1c, 950, 2500);
+
+const camera = new THREE.PerspectiveCamera(36, W / H, 2, 6000);
+
+// Lights live in the preview scene only — projectile groups contain none.
+const hemi = new THREE.HemisphereLight(0xd2e6ff, 0x1f2c47, 1.25);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xfff3dc, 2.15);
+key.position.set(280, 620, 520);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x7fb2ff, 1.05);
+rim.position.set(-420, 280, -360);
+scene.add(rim);
+
+// ---- ground ----
+function makeGroundTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0c1c33'; x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    if ((i + j) % 2 === 0) { x.fillStyle = 'rgba(34,72,120,0.22)'; x.fillRect(i * 128, j * 128, 128, 128); }
+  }
+  x.strokeStyle = 'rgba(110,175,255,0.22)'; x.lineWidth = 3;
+  for (let i = 0; i <= 4; i++) {
+    x.beginPath(); x.moveTo(i * 128, 0); x.lineTo(i * 128, 512); x.moveTo(0, i * 128); x.lineTo(512, i * 128); x.stroke();
+  }
+  x.strokeStyle = 'rgba(255,205,110,0.10)'; x.lineWidth = 2;
+  x.strokeRect(6, 6, 500, 500);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(22, 22);
+  t.anisotropy = 8;
+  return t;
+}
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(3200, 3200),
+  new THREE.MeshBasicMaterial({ map: makeGroundTexture(), fog: true })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+// ---- environment props (flight mode only) ----
+const envGroup = new THREE.Group();
+scene.add(envGroup);
+{
+  const pillarMat = new THREE.MeshBasicMaterial({ color: 0x0b1a33, fog: true });
+  const bandMat = new THREE.MeshBasicMaterial({ color: 0xc98a2a, fog: true });
+  const capMat = new THREE.MeshBasicMaterial({ color: 0x14345e, fog: true });
+  const spots = [[-300, 240, 150], [300, 240, 150], [-330, 500, 185], [330, 500, 185], [-360, 780, 220], [360, 780, 220]];
+  for (const [x, z, h] of spots) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(46, h, 46), pillarMat);
+    p.position.set(x, h / 2, z);
+    envGroup.add(p);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(50, 12, 50), bandMat);
+    band.position.set(x, h * 0.62, z);
+    envGroup.add(band);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(58, 14, 58), capMat);
+    cap.position.set(x, h + 7, z);
+    envGroup.add(cap);
+  }
+  // distant horizon glow wall
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1900, 460),
+    new THREE.MeshBasicMaterial({ color: 0x1b4f92, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+  );
+  glow.position.set(0, 150, 1150);
+  envGroup.add(glow);
+  const glow2 = new THREE.Mesh(
+    new THREE.PlaneGeometry(760, 260),
+    new THREE.MeshBasicMaterial({ color: 0xffa63a, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+  );
+  glow2.position.set(0, 90, 1140);
+  envGroup.add(glow2);
+  // side walls
+  for (const sx of [-1, 1]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(30, 150, 1600), pillarMat);
+    wall.position.set(sx * 520, 75, 560);
+    envGroup.add(wall);
+  }
+}
+
+// ---- projectile sets ----
+const world = new THREE.Group();
+scene.add(world);
+let active = []; // { kind, inst, label, anchor, screenRect }
+let currentMode = 'lineup';
+
+const LINEUP = [
+  { kind: 'arrow', pos: [-276, 52, 34], ry: 0.95, anchor: [-276, 6, 34], label: '<b>arrow</b> <i>· 58 · Kenari basic</i>' },
+  { kind: 'fireArrow', pos: [-126, 52, 34], ry: 0.95, anchor: [-124, 4, 34], label: '<b>fireArrow</b> <i>· 66 · flame wisps</i>' },
+  { kind: 'sunArrow', pos: [56, 54, -6], ry: 0.86, anchor: [58, 4, -6], label: '<b>sunArrow</b> <i>· 105 · solar flagship</i>' },
+  { kind: 'waterWave', pos: [302, 28, -8], ry: 0.72, anchor: [302, -26, -8], label: '<b>waterWave</b> <i>· 120×80 · tidal crest</i>' },
+  { kind: 'amplop', pos: [-250, -68, 10], ry: 0.84, anchor: [-252, -110, 10], label: '<b>amplop</b> <i>· 32×24 · burning letter</i>' },
+  { kind: 'goldbar', pos: [-92, -70, 10], ry: 0.84, anchor: [-90, -122, 10], label: '<b>goldbar</b> <i>· 44×24×20 · 24K ingot</i>' },
+  { kind: 'suap', pos: [112, -68, 10], ry: 0.84, anchor: [118, -134, 10], label: '<b>suap</b> <i>· r32 orb · Rp bribe</i>' },
+];
+
+const FLIGHT = [
+  // flagship & tidal wave
+  ['sunArrow', 56, 74, 140, 0.08],
+  ['waterWave', -166, 50, 126, 0.2],
+  // fire arrows
+  ['fireArrow', -150, 24, 26, -0.08],
+  ['fireArrow', 48, 42, 2, -0.02],
+  ['fireArrow', 148, 46, 44, 0.2],
+  // basic arrow volley
+  ['arrow', 18, 32, -16, 0.05],
+  ['arrow', -64, 44, 16, -0.14],
+  ['arrow', 82, 40, 6, 0.08],
+  ['arrow', 26, 58, 60, 0.04],
+  ['arrow', -6, 72, 44, 0.0],
+  ['arrow', -18, 24, 30, -0.04],
+  // burning amplop letters
+  ['amplop', -40, 90, 80, -0.05],
+  ['amplop', 130, 116, 96, 0.1],
+  ['amplop', -240, 104, 140, -0.12],
+  // spinning gold bars
+  ['goldbar', 138, 28, 54, 0.12],
+  ['goldbar', -28, 26, 176, 0.04],
+  // 15 suap orbs — bullet-hell flanks (8 left, 7 right)
+  ['suap', -252, 58, 78, -0.08], ['suap', -300, 44, 108, -0.1], ['suap', -262, 96, 118, -0.06],
+  ['suap', -286, 96, 156, -0.09], ['suap', -232, 32, 62, -0.05], ['suap', -276, 24, 148, -0.07],
+  ['suap', -272, 70, 46, -0.08], ['suap', -300, 120, 96, -0.1],
+  ['suap', 250, 56, 78, 0.08], ['suap', 296, 82, 120, 0.1], ['suap', 212, 34, 64, 0.06],
+  ['suap', 280, 36, 150, 0.09], ['suap', 284, 62, 52, 0.1], ['suap', 222, 100, 150, 0.07],
+  ['suap', 268, 20, 118, 0.08],
+];
+
+function clearActive() {
+  for (const it of active) it.inst.dispose();
+  active = [];
+  labelsEl.innerHTML = '';
+}
+
+function buildLineup() {
+  clearActive();
+  envGroup.visible = false;
+  ground.position.y = -112;
+  scene.fog.near = 900; scene.fog.far = 2600;
+  camera.fov = 36;
+  camera.position.set(194, 166, 708);
+  camera.lookAt(18, -16, -2);
+  camera.updateProjectionMatrix();
+  for (const def of LINEUP) {
+    const inst = createProjectile3D(def.kind);
+    inst.group.position.set(def.pos[0], def.pos[1], def.pos[2]);
+    inst.group.rotation.y = def.ry;
+    world.add(inst.group);
+    const el = document.createElement('div');
+    el.className = 'chip';
+    el.innerHTML = def.label;
+    labelsEl.appendChild(el);
+    active.push({ kind: def.kind, inst, label: el, anchor: new THREE.Vector3(def.anchor[0], def.anchor[1], def.anchor[2]) });
+  }
+  subEl.textContent = 'lineup · camera 3/4 front-side & above · forward = +Z (toward camera-right)';
+  tagEl.textContent = '';
+}
+
+function buildFlight() {
+  clearActive();
+  envGroup.visible = true;
+  ground.position.y = 0;
+  scene.fog.near = 700; scene.fog.far = 2300;
+  camera.fov = 50;
+  camera.position.set(0, 172, -330);
+  camera.lookAt(0, 44, 85);
+  camera.updateProjectionMatrix();
+  for (const [kind, x, y, z, ry] of FLIGHT) {
+    const inst = createProjectile3D(kind);
+    inst.group.position.set(x, y, z);
+    inst.group.rotation.y = ry;
+    world.add(inst.group);
+    active.push({ kind, inst, x, y, z, ry });
+  }
+  subEl.textContent = 'gameplay perspective · camera behind & above · forward +Z (flying away) · 15 suap · 6 arrow · 3 fireArrow · 3 amplop · 2 goldbar · sunArrow · waterWave';
+  tagEl.textContent = 'FLIGHT — in-game camera';
+}
+
+function applyTime(time) {
+  active.forEach((it, i) => it.inst.update(1 / 60, time + i * 0.07));
+}
+
+function placeLabels() {
+  const v = new THREE.Vector3();
+  for (const it of active) {
+    if (!it.label) continue;
+    v.copy(it.anchor).project(camera);
+    const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
+    it.label.style.left = x.toFixed(1) + 'px';
+    it.label.style.top = y.toFixed(1) + 'px';
+    it.sx = x; it.sy = y;
+  }
+}
+
+function renderAt(time) {
+  applyTime(time);
+  placeLabels();
+  renderer.render(scene, camera);
+}
+
+function setMode(mode, time = 1.35) {
+  currentMode = mode;
+  if (mode === 'flight') buildFlight(); else buildLineup();
+  renderAt(time);
+  return new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => { renderAt(time); res(true); })));
+}
+
+// Screen-space bounding rect (CSS px) of a projectile's solid content, for visibility checks.
+function screenRectOf(it) {
+  const box = new THREE.Box3().setFromObject(it.inst.group);
+  const pts = [];
+  for (let i = 0; i < 8; i++) {
+    pts.push(new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera));
+  }
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const p of pts) {
+    const px = (p.x * 0.5 + 0.5) * W, py = (-p.y * 0.5 + 0.5) * H;
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+}
+
+// Brightness statistics inside rects, read back from the rendered canvas.
+function sampleRects(rects) {
+  const c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
+  const x2 = c2.getContext('2d', { willReadFrequently: true });
+  x2.drawImage(canvas, 0, 0);
+  return rects.map((r) => {
+    const rx = Math.max(0, Math.floor(r.x)), ry = Math.max(0, Math.floor(r.y));
+    const rw = Math.min(W - rx, Math.max(1, Math.ceil(r.w))), rh = Math.min(H - ry, Math.max(1, Math.ceil(r.h)));
+    if (rw <= 0 || rh <= 0) return { mean: 0, max: 0, brightFrac: 0 };
+    const d = x2.getImageData(rx, ry, rw, rh).data;
+    let sum = 0, max = 0, bright = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      sum += l; if (l > max) max = l; if (l > 70) bright++;
+    }
+    return { mean: +(sum / n).toFixed(2), max: Math.round(max), brightFrac: +(bright / n).toFixed(4) };
+  });
+}
+
+window.__preview = {
+  THREE,
+  setMode,
+  renderAt,
+  get mode() { return currentMode; },
+  info() {
+    return {
+      mode: currentMode,
+      render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
+      memory: { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures },
+      items: active.map((it) => ({ kind: it.kind, rect: screenRectOf(it) })),
+    };
+  },
+  samples() { return sampleRects(active.map((it) => screenRectOf(it))); },
+};
+
+await setMode('lineup', 1.22);
+window.__ready = true;
+</script>
+</body>
+</html>

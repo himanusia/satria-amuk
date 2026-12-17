@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>WORLD-ART preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; background: #05070b; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1440" height="900"></canvas>
+  <script type="module">
+    import * as WA from '/src/art_world.js';
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    const SIL = [
+      [320, 470, 56, 112], [480, 650, 60, 118], [640, 390, 54, 104], [780, 600, 60, 116], [960, 820, 58, 112],
+      [1100, 700, 54, 108], [1230, 540, 62, 120], [1360, 900, 56, 110], [1500, 680, 60, 116], [1660, 520, 58, 112],
+      [1820, 800, 56, 108], [420, 1010, 58, 114], [720, 1090, 60, 118], [1010, 1040, 54, 106], [1380, 1100, 60, 116],
+      [1720, 1120, 58, 112], [230, 820, 56, 110], [1900, 360, 58, 112], [1180, 330, 58, 110], [880, 420, 60, 116],
+    ];
+
+    function fitCanvas(W, H) {
+      if (canvas.width !== W || canvas.height !== H) {
+        canvas.width = W; canvas.height = H;
+      }
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+    }
+
+    function drawSil(sc, s, stage, idx) {
+      const [x, y, w, h] = s;
+      const rim = stage === 2 ? 'rgba(100,230,235,.4)' : stage === 3 ? 'rgba(255,205,100,.42)' : 'rgba(255,170,95,.4)';
+      const ink = '#0b0a10';
+      sc.save();
+      sc.translate(x, y);
+      // ground shadow
+      sc.fillStyle = 'rgba(4,6,10,.5)';
+      sc.beginPath(); sc.ellipse(0, -2, w * 0.9, 12, 0, 0, Math.PI * 2); sc.fill();
+      // cape for every 4th
+      if (idx % 4 === 0) {
+        sc.beginPath();
+        sc.moveTo(-w * 0.42, -h * 0.78);
+        sc.quadraticCurveTo(-w * 1.08, -h * 0.44, -w * 0.72, -h * 0.06);
+        sc.lineTo(w * 0.22, -h * 0.42);
+        sc.closePath();
+        sc.fillStyle = '#24141a'; sc.fill();
+        sc.strokeStyle = rim; sc.lineWidth = 3; sc.stroke();
+      }
+      // legs
+      sc.fillStyle = ink;
+      sc.beginPath(); sc.roundRect(-w * 0.34, -h * 0.28, w * 0.28, h * 0.28, 8); sc.fill();
+      sc.beginPath(); sc.roundRect(w * 0.06, -h * 0.28, w * 0.28, h * 0.28, 8); sc.fill();
+      // arms
+      sc.strokeStyle = ink; sc.lineWidth = w * 0.23; sc.lineCap = 'round';
+      sc.beginPath(); sc.moveTo(-w * 0.34, -h * 0.64); sc.lineTo(-w * 0.64, -h * 0.36); sc.stroke();
+      sc.beginPath(); sc.moveTo(w * 0.34, -h * 0.64); sc.lineTo(w * 0.62, -h * 0.4); sc.stroke();
+      // torso
+      sc.beginPath(); sc.roundRect(-w * 0.42, -h * 0.8, w * 0.84, h * 0.62, [w * 0.3, w * 0.3, w * 0.16, w * 0.16]);
+      sc.fillStyle = ink; sc.fill();
+      sc.strokeStyle = rim; sc.lineWidth = 3; sc.stroke();
+      // head
+      sc.beginPath(); sc.arc(0, -h * 0.88, w * 0.3, 0, Math.PI * 2);
+      sc.fillStyle = ink; sc.fill(); sc.strokeStyle = rim; sc.lineWidth = 3; sc.stroke();
+      // shoulder sash
+      sc.strokeStyle = stage === 1 ? 'rgba(255,140,80,.5)' : stage === 2 ? 'rgba(80,230,230,.45)' : 'rgba(255,210,110,.5)';
+      sc.lineWidth = 4; sc.lineCap = 'round';
+      sc.beginPath(); sc.moveTo(-w * 0.3, -h * 0.68); sc.quadraticCurveTo(0, -h * 0.82, w * 0.3, -h * 0.68); sc.stroke();
+      // weapon for some
+      if (idx % 5 === 1 || idx % 5 === 3) {
+        sc.strokeStyle = 'rgba(6,8,12,.96)'; sc.lineWidth = 6.5; sc.lineCap = 'round';
+        sc.beginPath(); sc.moveTo(w * 0.5, -h * 0.42); sc.lineTo(w * 0.8, -h * 1.18); sc.stroke();
+        sc.strokeStyle = rim; sc.lineWidth = 2.2;
+        sc.beginPath(); sc.moveTo(w * 0.52, -h * 0.44); sc.lineTo(w * 0.8, -h * 1.16); sc.stroke();
+      }
+      sc.restore();
+    }
+
+    function drawWorld(opts) {
+      const stage = opts.stage === 2 ? 2 : opts.stage === 3 ? 3 : 1;
+      const W = opts.W || 1440, H = opts.H || 900;
+      const cam = opts.cam || { x: 1100, y: 700 };
+      const zoom = opts.zoom || 1;
+      const time = opts.time || 0;
+      const sil = opts.sil !== false;
+      const ambient = opts.ambient !== false;
+      fitCanvas(W, H);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#05070b'; ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-cam.x, -cam.y);
+      WA.drawFloor(ctx, stage, time);
+      const props = WA.STAGE_PROPS[stage] || [];
+      if (sil) {
+        const items = [];
+        for (const p of props) items.push({ y: p.y, kind: 'p', ref: p });
+        SIL.forEach((s, i) => items.push({ y: s[1] + 0.5, kind: 's', ref: s, i }));
+        items.sort((a, b) => a.y - b.y);
+        for (const it of items) {
+          if (it.kind === 'p') WA.drawProp(ctx, it.ref, time);
+          else drawSil(ctx, it.ref, stage, it.i);
+        }
+      } else {
+        const sorted = props.slice().sort((a, b) => a.y - b.y);
+        for (const p of sorted) WA.drawProp(ctx, p, time);
+      }
+      ctx.restore();
+      if (ambient) WA.drawAmbient(ctx, stage, time, W, H, cam, zoom);
+    }
+
+    function drawTitle(W, H, t) {
+      fitCanvas(W, H);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      WA.drawTitleBackdrop(ctx, W, H, t || 0);
+    }
+
+    function perf(stage, frames, flush) {
+      const W = 1440, H = 900, opts = { stage, W, H, cam: { x: 1100, y: 700 }, zoom: 1, sil: true, ambient: true, time: 0 };
+      drawWorld(opts); // warm caches
+      drawWorld({ ...opts, time: 0.016 });
+      const t0 = performance.now();
+      for (let i = 0; i < frames; i++) {
+        drawWorld({ ...opts, time: i / 60 });
+        if (flush) ctx.getImageData(0, 0, 1, 1);
+      }
+      const t1 = performance.now();
+      return (t1 - t0) / frames;
+    }
+    function perfTitle(frames, flush) {
+      drawTitle(1440, 900, 0);
+      drawTitle(1440, 900, 0.016);
+      const t0 = performance.now();
+      for (let i = 0; i < frames; i++) {
+        drawTitle(1440, 900, i / 60);
+        if (flush) ctx.getImageData(0, 0, 1, 1);
+      }
+      const t1 = performance.now();
+      return (t1 - t0) / frames;
+    }
+
+    window.WA = { ...WA, drawWorld, drawTitle, fitCanvas, perf, perfTitle, SIL };
+  </script>
+</body>
+</html>

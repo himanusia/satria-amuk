@@ -1,0 +1,315 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>3D Perisai Preview</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23170f0d'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; padding: 0; background: #17121b; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, sans-serif; color: #f4e8d2; }
+  canvas { display: block; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  .lbl {
+    position: absolute; transform: translate(-50%, -100%);
+    padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+    font-size: 12px; font-weight: 700; letter-spacing: .04em;
+    background: rgba(18, 13, 22, .78); color: #ffd24a; border: 1px solid rgba(246, 185, 59, .45);
+    text-shadow: 0 1px 0 #000;
+  }
+  .lbl b { color: #f4e8d2; font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="labels"></div>
+<script type="module">
+import * as THREE from 'three';
+import { createPerisai3D } from '../src/three/models_grunt_perisai.js';
+
+const BG = '#17121b';
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 520, 1250);
+
+const camera = new THREE.PerspectiveCamera(28, window.innerWidth / window.innerHeight, 1, 3000);
+camera.position.set(0, 64, 290);
+camera.lookAt(0, 44, 0);
+
+// lights: warm key, cool rim, soft hemisphere fill
+scene.add(new THREE.HemisphereLight(0xfff1d6, 0x2c2238, 1.25));
+const key = new THREE.DirectionalLight(0xfff0d2, 2.35);
+key.position.set(130, 240, 210);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x8fa6ff, 1.05);
+rim.position.set(-170, 140, -120);
+scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffd8a0, 0.55);
+fill.position.set(-90, 60, 160);
+scene.add(fill);
+
+// arena floor discs
+const floorMat = new THREE.MeshToonMaterial({ color: 0x4a3c31, gradientMap: toonGrad() });
+const floor = new THREE.Mesh(new THREE.CircleGeometry(1300, 56), floorMat);
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+const ringMat = new THREE.MeshToonMaterial({ color: 0x33292b, gradientMap: toonGrad() });
+const ring = new THREE.Mesh(new THREE.RingGeometry(250, 280, 64), ringMat);
+ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15;
+scene.add(ring);
+const padMat = new THREE.MeshToonMaterial({ color: 0x5c4a39, gradientMap: toonGrad() });
+const pad = new THREE.Mesh(new THREE.CircleGeometry(130, 48), padMat);
+pad.rotation.x = -Math.PI / 2; pad.position.y = 0.1;
+scene.add(pad);
+function toonGrad() {
+  const data = new Uint8Array([120, 170, 215, 255]);
+  const tex = new THREE.DataTexture(data, 4, 1, THREE.RedFormat);
+  tex.minFilter = THREE.NearestFilter; tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false; tex.needsUpdate = true;
+  return tex;
+}
+
+const labelRoot = document.getElementById('labels');
+let actors = [];
+const _proj = new THREE.Vector3();
+const CYCLE_ANIMS = [
+  ['walk', 'idle', 'walk', 'windup', 'attack', 'idle'],
+  ['idle', 'walk', 'attack', 'walk', 'stagger', 'idle'],
+  ['walk', 'windup', 'attack', 'idle', 'hit', 'walk'],
+];
+const DUR = { idle: 1.6, walk: 1.5, windup: 0.8, attack: 0.6, hit: 0.45, stagger: 1.4, spawn: 1.1 };
+
+let simTime = 0;
+let live = false;
+let autoLoop = true;
+let lastNow = performance.now();
+let lastInfo = { calls: 0, triangles: 0 };
+let fps = 0, fpsAcc = 0, fpsN = 0;
+const liveMeasure = { frames: [], active: false };
+
+function addActor(o = {}) {
+  const variant = o.variant !== undefined ? o.variant : actors.length % 3;
+  const rig = createPerisai3D(variant, o.opts || {});
+  const x = o.x || 0, z = o.z || 0, ry = o.ry || 0;
+  rig.group.position.set(x, 0, z);
+  rig.group.rotation.y = ry;
+  scene.add(rig.group);
+  const anim = o.anim || 'idle';
+  const e = { anim, animT: o.animT !== undefined ? o.animT : 0, state: anim, variant };
+  const a = {
+    rig, e, variant, x, z, ry,
+    baseY: o.ry || 0,
+    live: !!o.live,
+    cyc: (o.cycle || CYCLE_ANIMS[actors.length % CYCLE_ANIMS.length]).slice(),
+    ci: 0, ct: o.ct || (actors.length * 0.23) % 1.4,
+    ryOsc: o.ryOsc !== undefined ? o.ryOsc : 0.22,
+    label: o.label || '',
+    el: null,
+  };
+  if (a.label) {
+    const el = document.createElement('div');
+    el.className = 'lbl';
+    el.innerHTML = a.label;
+    labelRoot.appendChild(el);
+    a.el = el;
+  }
+  actors.push(a);
+  return a;
+}
+
+function clearActors() {
+  for (const a of actors) {
+    scene.remove(a.rig.group);
+    a.rig.dispose();
+    if (a.el) a.el.remove();
+  }
+  actors.length = 0; // keep the same array reference (PP.actors stays valid)
+}
+
+function resetPerf() {
+  liveMeasure.frames.length = 0;
+  liveMeasure.active = true;
+  fpsAcc = 0; fpsN = 0;
+}
+
+function updateLive(dt, now) {
+  for (const a of actors) {
+    if (!a.live) continue;
+    a.ct += dt;
+    let cur = a.cyc[a.ci % a.cyc.length];
+    let dur = DUR[cur] || 1.0;
+    if (a.ct >= dur) {
+      a.ct -= dur; a.ci = (a.ci + 1) % a.cyc.length;
+      cur = a.cyc[a.ci % a.cyc.length]; dur = DUR[cur] || 1.0;
+    }
+    a.e.anim = cur;
+    a.e.animT = cur === 'walk' || cur === 'idle' ? dt : Math.min(1, a.ct / dur);
+    // gentle facing sway in showcase only (the rig contract itself never does this)
+    if (a.ryOsc) a.rig.group.rotation.y = a.baseY + Math.sin(now * 0.6 + a.x * 0.05) * a.ryOsc;
+  }
+}
+
+function step(dt, now) {
+  simTime += dt;
+  if (live) updateLive(dt, now);
+  for (const a of actors) a.rig.update(a.e, simTime, dt);
+  // keep fixed-anim actors' pass-through fields valid
+}
+
+function layoutLabels() {
+  const w = window.innerWidth, h = window.innerHeight;
+  for (const a of actors) {
+    if (!a.el) continue;
+    _proj.set(a.x, 100, a.z);
+    _proj.project(camera);
+    if (_proj.z > 1) { a.el.style.display = 'none'; continue; }
+    a.el.style.display = '';
+    a.el.style.left = ((_proj.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
+    a.el.style.top = ((-_proj.y * 0.5 + 0.5) * h - 6).toFixed(1) + 'px';
+  }
+}
+
+function renderFrame(dt, now) {
+  if (autoLoop) step(dt, now);
+  renderer.render(scene, camera);
+  lastInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  layoutLabels();
+  if (liveMeasure.active) {
+    if (dt > 0) liveMeasure.frames.push(dt * 1000);
+  }
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc >= 0.4) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+}
+
+let rafId = 0;
+let prev = performance.now();
+function frame(now) {
+  rafId = requestAnimationFrame(frame);
+  let dt = (now - prev) / 1000;
+  prev = now;
+  if (!(dt > 0)) dt = 1 / 60;
+  if (dt > 0.1) dt = 0.1;
+  renderFrame(dt, now / 1000);
+}
+function start() { if (!rafId) { prev = performance.now(); rafId = requestAnimationFrame(frame); } }
+function stop() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } }
+
+// ---------------------------------------------------------------------------
+// Public preview API (driven by tests/3d_perisai_test.mjs)
+// ---------------------------------------------------------------------------
+const PP = {
+  THREE, scene, camera, renderer, actors,
+  add: addActor,
+  clear() { clearActors(); },
+  setCamera(px, py, pz, tx, ty, tz, fov) {
+    camera.position.set(px, py, pz);
+    camera.fov = fov || 28;
+    camera.updateProjectionMatrix();
+    camera.lookAt(tx, ty, tz);
+  },
+  setAutoLoop(v) { autoLoop = !!v; },
+  start, stop,
+  /** Run synchronous steps for fixed-anim poses (settling damped transitions). */
+  settle(steps = 120, dt = 1 / 60) {
+    autoLoop = false;
+    for (let i = 0; i < steps; i++) step(dt, i * dt);
+    simTime += 0.0001;
+  },
+  /** Step live actors a number of frames synchronously (for live screenshots). */
+  advance(seconds, dt = 1 / 60) {
+    autoLoop = false;
+    const n = Math.round(seconds / dt);
+    for (let i = 0; i < n; i++) step(dt, simTime + dt);
+  },
+  render() { renderer.render(scene, camera); lastInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; layoutLabels(); },
+  info() { return { calls: lastInfo.calls, triangles: lastInfo.triangles, actors: actors.length, fps: +fps.toFixed(1) }; },
+  meshCount(variant = 0, opts = {}) {
+    const r = createPerisai3D(variant, opts);
+    let meshes = 0, outlines = 0, tris = 0;
+    r.group.traverse((o) => {
+      if (o.isMesh) {
+        meshes++;
+        if (o.userData.isOutline) outlines++;
+        const g = o.geometry;
+        tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+      }
+    });
+    r.dispose();
+    return { meshes, outlines, tris: Math.round(tris) };
+  },
+  resetPerf,
+  perf(frames = 180) {
+    start();
+    return new Promise((resolve) => {
+      const times = [];
+      let last = performance.now();
+      let n = 0;
+      function tick() {
+        const now = performance.now();
+        if (n > 0) times.push(now - last);
+        last = now; n++;
+        if (n <= frames) requestAnimationFrame(tick);
+        else {
+          const sum = times.reduce((s, v) => s + v, 0);
+          const avg = sum / times.length;
+          const sorted = times.slice().sort((a, b) => a - b);
+          liveMeasure.active = false;
+          // pure CPU cost of the rig updates (no rendering) for all actors
+          const uN = 600;
+          const u0 = performance.now();
+          for (let i = 0; i < uN; i++) {
+            for (const a of actors) a.rig.update(a.e, simTime + i / 60, 1 / 60);
+          }
+          const updMs = (performance.now() - u0) / uN;
+          resizeCam();
+          PP.render();
+          resolve({
+            frames: times.length,
+            avgFrameMs: +avg.toFixed(2),
+            fps: +(1000 / avg).toFixed(1),
+            p95FrameMs: +sorted[Math.floor(sorted.length * 0.95)].toFixed(2),
+            updateMs: +updMs.toFixed(3),
+            calls: lastInfo.calls,
+            triangles: lastInfo.triangles,
+            actors: actors.length,
+            meshesPerGrunt: PP.meshCount(0),
+            meshesPerGruntLow: PP.meshCount(0, { lod: 'low' }),
+          });
+        }
+      }
+      liveMeasure.active = false;
+      requestAnimationFrame(tick);
+    });
+  },
+};
+window.PP = PP;
+
+function resizeCam() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  resizeCam();
+  renderer.render(scene, camera);
+  layoutLabels();
+});
+
+// Default demo scene (lineup of 3 variants) so opening the page alone shows something
+addActor({ variant: 0, anim: 'idle', x: -88, label: '<b>V0</b> peci · emas' });
+addActor({ variant: 1, anim: 'idle', x: 0, label: '<b>V1</b> rambut · navy' });
+addActor({ variant: 2, anim: 'idle', x: 88, label: '<b>V2</b> peci · dasi merah' });
+PP.setCamera(0, 62, 314, 6, 44, 0, 28);
+PP.settle(90);
+renderFrame(0, 0);
+start();
+
+window.__preview = { PP, ready: true };
+window.__ready = true;
+</script>
+</body>
+</html>

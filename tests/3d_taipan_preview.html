@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TAIPAN 3D — Studio Preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #04161a; user-select: none; }
+    #stage { position: fixed; inset: 0; }
+    canvas { display: block; }
+    .hud { position: fixed; inset: 0; pointer-events: none; color: #f8f3e8; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .vig { position: absolute; inset: 0; background:
+      radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 46%, rgba(2,10,12,0.44) 82%, rgba(1,6,8,0.78) 100%),
+      linear-gradient(180deg, rgba(2,10,12,0.42) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 80%, rgba(1,8,10,0.52) 100%); }
+    .slate { position: absolute; top: 34px; left: 40px; max-width: 62%; }
+    .kicker { display: flex; align-items: center; gap: 10px; font-size: 11.5px; font-weight: 800; letter-spacing: .27em; color: #ffd24a; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
+    .kicker::before { content: ""; width: 30px; height: 2px; background: #ffd24a; box-shadow: 0 0 12px rgba(255,210,74,.6); }
+    h1 { margin: 7px 0 0 -3px; font-family: Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Black", sans-serif; font-weight: 900; font-size: 76px; line-height: .9; letter-spacing: .025em; color: #f8f3e8;
+      text-shadow: 0 4px 0 #0a3236, 0 8px 26px rgba(0,0,0,.62); }
+    h1 span { color: #ffd24a; }
+    .sub { margin-top: 6px; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 19px; color: #d8ecc0; text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+    .badge { position: absolute; top: 38px; right: 40px; padding: 10px 16px 9px; border: 1.5px solid rgba(255,210,74,.75); border-radius: 4px; background: linear-gradient(180deg, rgba(23,120,88,.82), rgba(8,52,40,.86));
+      color: #ffe27a; font-size: 12px; font-weight: 900; letter-spacing: .24em; text-shadow: 0 1px 0 rgba(0,0,0,.5); box-shadow: 0 4px 22px rgba(0,0,0,.4), inset 0 0 18px rgba(255,210,74,.12);
+      opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .25s; }
+    .badge.on { opacity: 1; transform: none; }
+    .badge small { display: block; margin-top: 4px; font-size: 9px; letter-spacing: .22em; color: #b9f3d8; opacity: .9; }
+    .caption { position: absolute; left: 40px; bottom: 34px; display: flex; align-items: center; gap: 12px; }
+    .pill { display: inline-flex; align-items: baseline; gap: 10px; padding: 10px 18px 9px; border-radius: 999px; border: 1px solid rgba(255,210,74,.42); background: rgba(4,22,25,.78); box-shadow: 0 6px 24px rgba(0,0,0,.38); backdrop-filter: blur(6px); }
+    .pill b { color: #ffd24a; font-size: 12.5px; font-weight: 900; letter-spacing: .18em; }
+    .pill span { color: #f8f3e8; font-size: 12.5px; font-weight: 600; letter-spacing: .06em; }
+    .stamp { position: absolute; right: 40px; bottom: 40px; text-align: right; font-size: 10.5px; font-weight: 700; letter-spacing: .22em; color: rgba(207,232,176,.66); line-height: 1.7; }
+    .stamp em { font-style: normal; color: rgba(255,210,74,.8); }
+    .keys { position: absolute; left: 50%; bottom: 38px; transform: translateX(-50%); display: flex; gap: 6px; opacity: .0; transition: opacity .2s; pointer-events: auto; }
+    body:hover .keys { opacity: .92; }
+    .keys button { font: 700 10px ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #d8ecc0; background: rgba(4,22,25,.76); border: 1px solid rgba(255,210,74,.28); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+    .keys button:hover { color: #ffe27a; border-color: rgba(255,210,74,.7); }
+    @media (max-width: 800px) { h1 { font-size: 50px; } .keys, .stamp { display: none; } }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div class="hud">
+    <div class="vig"></div>
+    <div class="slate">
+      <div class="kicker">STUDIO 02 &middot; DERMAGA LINTAH</div>
+      <h1>TAIPAN<span>.</span></h1>
+      <div class="sub">Raja Peti Kemas &amp; Utang &mdash; 3D boss study</div>
+    </div>
+    <div class="badge" id="badge">ENRAGED<small>EMERALD &amp; GOLD INFERNO</small></div>
+    <div class="caption">
+      <div class="pill"><b id="capAnim">IDLE</b><span id="capDesc">hefted Meriam Amplop</span></div>
+    </div>
+    <div class="stamp">THREE.JS r187 &middot; PROCEDURAL BOSS<br><em>MERIAM AMPLOP / CAPE OF Rp</em></div>
+    <div class="keys" id="keys"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createTaipan3D } from '/src/three/models_boss_taipan.js';
+    import { canvasTexture, basicMat, toonMat, addOutline, part, G, glowSprite } from '/src/three/kit.js';
+
+    const TAU = Math.PI * 2;
+    const stageEl = document.getElementById('stage');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+    stageEl.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x061d22);
+
+    // ---- 3/4 front hero camera (large boss view, room for overhead cannon + muzzle flash)
+    const camera = new THREE.PerspectiveCamera(28, window.innerWidth / window.innerHeight, 1, 1600);
+    const CAM = { az: -24 * Math.PI / 180, el: 11.2 * Math.PI / 180, dist: 486, target: new THREE.Vector3(4, 93, 6) };
+    function placeCamera() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.position.set(
+        CAM.target.x + Math.sin(CAM.az) * Math.cos(CAM.el) * CAM.dist,
+        CAM.target.y + Math.sin(CAM.el) * CAM.dist,
+        CAM.target.z + Math.cos(CAM.az) * Math.cos(CAM.el) * CAM.dist
+      );
+      camera.lookAt(CAM.target);
+      camera.updateProjectionMatrix();
+    }
+    placeCamera();
+
+    // =========================================================================
+    // STUDIO — teal harbor / dock lighting diorama
+    // =========================================================================
+    const studio = new THREE.Group(); scene.add(studio);
+
+    // --- backdrop painting: misty teal dock at dusk, crane silhouettes, warm lamps
+    const backTex = canvasTexture(1024, 640, (ctx, w, h) => {
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#03151a'); sky.addColorStop(0.36, '#0a3138'); sky.addColorStop(0.55, '#145458'); sky.addColorStop(0.62, '#0c3439'); sky.addColorStop(1, '#041418');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+      // central misty glow + dock lamp sun
+      let rg = ctx.createRadialGradient(560, 255, 10, 560, 255, 430);
+      rg.addColorStop(0, 'rgba(70,205,195,0.55)'); rg.addColorStop(0.4, 'rgba(30,120,122,0.32)'); rg.addColorStop(1, 'rgba(8,40,44,0)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+      rg = ctx.createRadialGradient(742, 170, 4, 742, 170, 150);
+      rg.addColorStop(0, 'rgba(255,242,200,0.98)'); rg.addColorStop(0.14, 'rgba(255,214,120,0.85)'); rg.addColorStop(0.42, 'rgba(255,180,70,0.24)'); rg.addColorStop(1, 'rgba(255,160,60,0)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.arc(742, 170, 22, 0, TAU); ctx.fill();
+      // horizontal mist bands
+      for (let i = 0; i < 5; i++) {
+        const y = 300 + i * 24;
+        const mg = ctx.createLinearGradient(0, y - 22, 0, y + 26);
+        mg.addColorStop(0, 'rgba(90,210,200,0)'); mg.addColorStop(0.5, `rgba(110,220,205,${0.06 - i * 0.008})`); mg.addColorStop(1, 'rgba(90,210,200,0)');
+        ctx.fillStyle = mg; ctx.fillRect(0, y - 22, w, 50);
+      }
+      // distant skyline / gantry cranes
+      const ink = '#061e23', ink2 = '#0a2b31';
+      ctx.fillStyle = ink2;
+      for (let i = 0; i < 9; i++) { const bw = 48 + (i * 37) % 42, bh = 34 + (i * 53) % 62, bx = 34 + i * 112; ctx.fillRect(bx, 392 - bh, bw, bh); }
+      // warehouse right
+      ctx.fillStyle = ink; ctx.fillRect(600, 344, 250, 68);
+      ctx.beginPath(); ctx.moveTo(600, 344); ctx.lineTo(640, 316); ctx.lineTo(700, 344); ctx.lineTo(742, 314); ctx.lineTo(806, 344); ctx.lineTo(850, 322); ctx.lineTo(850, 412); ctx.lineTo(600, 412); ctx.fill();
+      // gantry crane 1
+      const crane = (x, s) => {
+        ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 7 * s;
+        ctx.beginPath(); ctx.moveTo(x, 410); ctx.lineTo(x + 8 * s, 160); ctx.moveTo(x + 34 * s, 410); ctx.lineTo(x + 22 * s, 160); ctx.stroke();
+        ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.moveTo(x - 60 * s, 176); ctx.lineTo(x + 190 * s, 140); ctx.stroke();
+        ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(x + 8 * s, 160); ctx.lineTo(x - 46 * s, 176); ctx.moveTo(x + 22 * s, 160); ctx.lineTo(x + 184 * s, 141); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + 150 * s, 146); ctx.lineTo(x + 150 * s, 232); ctx.stroke();
+        ctx.fillStyle = '#08262b'; ctx.fillRect(x + 140 * s, 230, 22 * s, 15 * s);
+        ctx.fillStyle = '#ffcf5a'; ctx.beginPath(); ctx.arc(x + 20 * s, 166, 4.2 * s, 0, TAU); ctx.fill();
+      };
+      crane(146, 0.9); crane(880, 1.02);
+      // containers on the quay
+      const cont = (x, y, cw, ch, col) => {
+        ctx.fillStyle = col; ctx.fillRect(x, y, cw, ch);
+        ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2;
+        for (let k = 1; k < 6; k++) { ctx.beginPath(); ctx.moveTo(x + cw * k / 6, y + 3); ctx.lineTo(x + cw * k / 6, y + ch - 3); ctx.stroke(); }
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.strokeRect(x + 2, y + 2, cw - 4, ch - 4);
+      };
+      cont(70, 372, 96, 34, '#0f4e4c'); cont(170, 372, 84, 34, '#17635c'); cont(120, 339, 92, 33, '#c99534'); cont(216, 340, 70, 33, '#8e5f22');
+      cont(676, 372, 92, 34, '#124f4f'); cont(772, 372, 78, 34, '#1a6a61'); cont(706, 339, 84, 33, '#9b6e26');
+      // water + reflections
+      ctx.fillStyle = '#08262b'; ctx.fillRect(0, 410, w, 230);
+      const wg = ctx.createLinearGradient(0, 410, 0, 640); wg.addColorStop(0, 'rgba(24,96,98,0.7)'); wg.addColorStop(0.35, 'rgba(10,48,54,0.9)'); wg.addColorStop(1, 'rgba(3,16,20,1)');
+      ctx.fillStyle = wg; ctx.fillRect(0, 410, w, 230);
+      // reflections of warm lamps
+      for (let i = 0; i < 30; i++) {
+        const yy = 420 + i * 5 + (i * 13) % 4; const ww = 80 - i * 1.7 + ((i * 37) % 22); const xx = 742 - ww / 2 + Math.sin(i * 1.7) * 14;
+        ctx.fillStyle = `rgba(255,206,110,${Math.max(0.025, 0.24 - i * 0.008)})`; ctx.fillRect(xx, yy, ww, 2.2);
+      }
+      for (let i = 0; i < 22; i++) {
+        const yy = 416 + i * 6; const ww = 130 - i * 3; const xx = 512 - ww / 2 + Math.sin(i * 1.3) * 26;
+        ctx.fillStyle = `rgba(72,205,190,${Math.max(0.02, 0.16 - i * 0.006)})`; ctx.fillRect(xx, yy, ww, 2);
+      }
+      // tiny dock lights
+      for (const [lx, ly, rad, col] of [[98, 388, 22, '255,205,95'], [300, 396, 18, '255,205,95'], [668, 390, 20, '255,205,95'], [872, 402, 18, '95,235,215'], [462, 374, 16, '95,235,215'], [592, 400, 15, '255,205,95']]) {
+        const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, rad);
+        lg.addColorStop(0, `rgba(${col},0.95)`); lg.addColorStop(0.25, `rgba(${col},0.45)`); lg.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = lg; ctx.fillRect(lx - rad, ly - rad, rad * 2, rad * 2);
+      }
+      // film grain / vignette
+      rg = ctx.createRadialGradient(512, 300, 150, 512, 320, 620);
+      rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(1,10,12,0.78)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+    });
+    const backMat = basicMat(0xffffff, { map: backTex, fog: false });
+    backMat.toneMapped = false;
+    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(820, 512), backMat);
+    backdrop.position.set(-8, 190, -235); studio.add(backdrop);
+
+    // --- floor plane with soft pool of light
+    const floorTex = canvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#08242a'; ctx.fillRect(0, 0, w, h);
+      const rg = ctx.createRadialGradient(w / 2, h * 0.52, 10, w / 2, h * 0.52, w * 0.52);
+      rg.addColorStop(0, '#1d5658'); rg.addColorStop(0.32, '#123b3f'); rg.addColorStop(0.68, '#0a282d'); rg.addColorStop(1, '#05171b');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(120,220,210,0.06)'; ctx.lineWidth = 1.5;
+      for (let y = 70; y < 512; y += 46) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(0,0,0,0.20)'; ctx.lineWidth = 3;
+      for (let y = 93; y < 512; y += 92) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    });
+    const floorMat = basicMat(0xffffff, { map: floorTex }); floorMat.toneMapped = false;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), floorMat);
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -7.2; studio.add(floor);
+
+    // --- hero dock stage disc (teak planks + emerald/gold inlays)
+    const stageTex = canvasTexture(1024, 1024, (ctx, w, h) => {
+      const grad = ctx.createRadialGradient(512, 512, 40, 512, 512, 520);
+      grad.addColorStop(0, '#5d4733'); grad.addColorStop(0.55, '#4a382a'); grad.addColorStop(1, '#2a2d29');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+      // teak planks
+      let s = 7;
+      const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+      for (let row = 0; row < 16; row++) {
+        const y = row * 64;
+        ctx.fillStyle = `rgba(${row % 2 ? 255 : 0},${row % 2 ? 225 : 0},${row % 3 ? 190 : 0},${0.03 + rnd() * 0.045})`;
+        ctx.fillRect(0, y, w, 64);
+        ctx.strokeStyle = 'rgba(6,14,16,0.55)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,225,180,0.06)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, y + 4); ctx.lineTo(w, y + 4); ctx.stroke();
+        // staggered plank ends
+        for (let k = 0; k < 4; k++) { const x = ((row * 197 + k * 256) % 1024); ctx.strokeStyle = 'rgba(6,14,16,0.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 64); ctx.stroke(); }
+        // wood grain
+        ctx.strokeStyle = 'rgba(30,18,10,0.22)'; ctx.lineWidth = 1.3;
+        for (let g = 0; g < 9; g++) { const gy = y + 6 + rnd() * 52; ctx.beginPath(); ctx.moveTo(rnd() * 900, gy); ctx.lineTo(rnd() * 900 + 120, gy + (rnd() - 0.5) * 5); ctx.stroke(); }
+      }
+      // teal stage-light wash from rim
+      let rg = ctx.createRadialGradient(512, 512, 230, 512, 512, 520);
+      rg.addColorStop(0, 'rgba(10,60,60,0)'); rg.addColorStop(0.72, 'rgba(10,58,58,0.38)'); rg.addColorStop(1, 'rgba(4,26,28,0.86)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+      // warm spotlight pool
+      rg = ctx.createRadialGradient(450, 470, 20, 512, 512, 330);
+      rg.addColorStop(0, 'rgba(255,228,165,0.24)'); rg.addColorStop(0.55, 'rgba(255,205,115,0.08)'); rg.addColorStop(1, 'rgba(255,205,115,0)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+      // inlaid rings
+      const ring = (r, lw, col) => { ctx.beginPath(); ctx.arc(512, 512, r, 0, TAU); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.stroke(); };
+      ring(478, 9, 'rgba(8,20,20,0.55)'); ring(474, 5, '#f6b93b'); ring(460, 2, 'rgba(255,236,170,0.65)');
+      ring(398, 12, 'rgba(8,20,20,0.5)'); ring(398, 6, '#14956f'); ring(384, 2.5, 'rgba(255,210,74,0.55)');
+      ctx.setLineDash([14, 14]); ring(318, 3.5, 'rgba(255,210,74,0.42)'); ctx.setLineDash([]);
+      // 24 tick marks like a treasure compass
+      for (let i = 0; i < 24; i++) {
+        const a = i * TAU / 24; ctx.strokeStyle = 'rgba(255,210,74,0.55)'; ctx.lineWidth = i % 2 ? 3 : 6;
+        ctx.beginPath(); ctx.moveTo(512 + Math.cos(a) * 424, 512 + Math.sin(a) * 424); ctx.lineTo(512 + Math.cos(a) * 452, 512 + Math.sin(a) * 452); ctx.stroke();
+      }
+      // front emblem plate (bottom of texture = +Z front)
+      ctx.save(); ctx.translate(512, 916);
+      ctx.fillStyle = 'rgba(5,26,28,0.6)'; ctx.strokeStyle = '#f6b93b'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(0, -46); ctx.lineTo(84, 0); ctx.lineTo(0, 46); ctx.lineTo(-84, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd24a'; ctx.font = '900 58px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Rp', 0, 4);
+      ctx.restore();
+      // outer rim
+      ring(500, 22, 'rgba(4,18,20,0.85)'); ring(486, 7, '#f6b93b'); ring(470, 3, 'rgba(80,225,190,0.55)');
+    });
+    const stageTopMat = basicMat(0xffffff, { map: stageTex }); stageTopMat.toneMapped = false;
+    const stageTop = new THREE.Mesh(new THREE.CircleGeometry(113, 64), stageTopMat);
+    stageTop.rotation.x = -Math.PI / 2; stageTop.position.y = 0.08; studio.add(stageTop);
+    const stageSide = part(G.cyl(113.5, 121, 9, 64), toonMat(0x123f42), { pos: [0, -4.5, 0], outline: 1.012 });
+    studio.add(stageSide);
+    const stageRim = part(G.torus(113.8, 2.0, 8, 80), toonMat(0xffd24a), { pos: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0], outline: 1.06 });
+    studio.add(stageRim);
+
+    // --- dock props: containers back-left, crates + bollard right, lanterns
+    function container(w, h, d, col) {
+      const g = new THREE.Group();
+      const mat = toonMat(col);
+      g.add(part(G.box(w, h, d), mat, { outline: 1.03 }));
+      const dark = toonMat(new THREE.Color(col).multiplyScalar(0.62).getHex());
+      g.add(part(G.box(w + 2.4, 3.6, d + 2.4), dark, { pos: [0, h / 2 - 1.6, 0] }));
+      g.add(part(G.box(w + 2.4, 3.6, d + 2.4), dark, { pos: [0, -h / 2 + 1.6, 0] }));
+      g.add(part(G.box(3.4, h + 2, d + 2.2), dark, { pos: [-w / 2 + 1.2, 0, 0] }));
+      g.add(part(G.box(3.4, h + 2, d + 2.2), dark, { pos: [w / 2 - 1.2, 0, 0] }));
+      const ribMat = toonMat(new THREE.Color(col).multiplyScalar(0.82).getHex());
+      for (let i = 1; i <= 5; i++) {
+        const x = -w / 2 + (w * i) / 6.5;
+        g.add(part(G.box(w / 22, h - 6, 2.2), ribMat, { pos: [x, 0, d / 2 + 0.5] }));
+      }
+      return g;
+    }
+    const contA = container(78, 34, 36, 0x176066); contA.position.set(-142, 17, -112); contA.rotation.y = 0.34; studio.add(contA);
+    const contB = container(64, 30, 34, 0x0f5a44); contB.position.set(-128, 49, -120); contB.rotation.y = 0.12; studio.add(contB);
+    const contC = container(70, 32, 36, 0x2a7d78); contC.position.set(-66, 16, -156); contC.rotation.y = -0.15; studio.add(contC);
+
+    const crate = (x, y, z, s, col, ry) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry || 0;
+      g.add(part(G.box(s, s, s), toonMat(col), { outline: 1.04 }));
+      const trim = toonMat(0x6d4c24);
+      g.add(part(G.box(s + 2, 3.2, s + 2), trim, { pos: [0, s / 2 - 1.4, 0] }));
+      g.add(part(G.box(s + 2, 3.2, s + 2), trim, { pos: [0, -s / 2 + 1.4, 0] }));
+      g.add(part(G.box(s * 0.18, s + 1.5, 2.2), trim, { pos: [0, 0, s / 2 + 0.3], rot: [0, 0, Math.PI / 4] }));
+      studio.add(g); return g;
+    };
+    crate(144, 16, -86, 32, 0x6e4c2c, -0.4);
+    crate(156, 46, -92, 27, 0x7d582f, 0.25);
+    crate(112, 12, -118, 26, 0x4f6b4d, 0.5);
+
+    // dock bollards + coiled mooring rope on the fore-left
+    const bollard = (x, z, s = 1) => {
+      const g = new THREE.Group(); g.position.set(x, 0, z);
+      g.add(part(G.cyl(7.5 * s, 10 * s, 22 * s, 14), toonMat(0x1d4b4e), { pos: [0, 5 * s, 0], outline: 1.05 }));
+      g.add(part(G.cyl(12.5 * s, 12.5 * s, 5 * s, 16), toonMat(0x286468), { pos: [0, 16 * s, 0], outline: 1.05 }));
+      g.add(part(G.cyl(14 * s, 14 * s, 3.2 * s, 16), toonMat(0x113235), { pos: [0, 21 * s, 0], outline: 1.05 }));
+      studio.add(g); return g;
+    };
+    bollard(-118, 66, 1.12);
+    bollard(128, -28, 0.9);
+    const ropeMat = toonMat(0xc6a15c);
+    for (let i = 0; i < 3; i++) {
+      const coil = part(G.torus(17 - i * 2.2, 2.3, 7, 24), ropeMat, { pos: [-93, 2.4 + i * 3.2, 62], rot: [Math.PI / 2, 0, i * 0.5], outline: 1.08 });
+      studio.add(coil);
+    }
+
+    // dock lanterns (warm accents flanking the boss)
+    function lantern(x, z, s = 1) {
+      const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s);
+      const iron = toonMat(0x0e2f33);
+      g.add(part(G.cyl(3.2, 4.6, 58, 10), iron, { pos: [0, 29, 0], outline: 1.05 }));
+      g.add(part(G.cyl(8, 9, 4.5, 12), iron, { pos: [0, 57, 0], outline: 1.06 }));
+      g.add(part(G.box(15, 18, 15), toonMat(0x14464a), { pos: [0, 68.5, 0], outline: 1.06 }));
+      const glass = new THREE.Mesh(G.box(11.5, 14.5, 15.6), basicMat(0xffe6a0));
+      glass.position.set(0, 68.5, 0); g.add(glass);
+      g.add(part(G.box(17, 3.2, 17), iron, { pos: [0, 79, 0], outline: 1.06 }));
+      g.add(part(G.cone(9, 9, 4), iron, { pos: [0, 85, 0], rot: [0, Math.PI / 4, 0], outline: 1.06 }));
+      const gl = glowSprite(0xffc45a, 110, 0.75); gl.material.depthTest = true; gl.position.set(0, 68.5, 2); g.add(gl);
+      studio.add(g); return g;
+    }
+    lantern(-96, -78, 1.05);
+    lantern(112, -58, 0.92);
+
+    // light shafts / god rays
+    const shafts = [];
+    function shaft(x, z, col, op, len = 300, r = 78, tilt = 0) {
+      const mat = basicMat(col, { transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, len, 24, 1, true), mat);
+      m.position.set(x, len / 2 + 30, z); m.rotation.z = tilt; m.renderOrder = 2; studio.add(m); shafts.push(m); return m;
+    }
+    shaft(-60, -70, 0x45d8cc, 0.075, 320, 96, 0.2);
+    shaft(76, -84, 0xffcf6a, 0.065, 330, 88, -0.24);
+
+    // dust motes
+    const dustCount = 90;
+    const dustPos = new Float32Array(dustCount * 3), dustCol = new Float32Array(dustCount * 3), dustSeed = [];
+    for (let i = 0; i < dustCount; i++) {
+      const a = (i * 2.399) % 1;
+      dustPos[i * 3] = (Math.sin(i * 12.9) * 0.5) * 300;
+      dustPos[i * 3 + 1] = 4 + ((i * 37) % 100) / 100 * 190;
+      dustPos[i * 3 + 2] = -70 + ((i * 53) % 100) / 100 * 140;
+      const gold = i % 3 === 0;
+      dustCol[i * 3] = gold ? 1.0 : 0.35; dustCol[i * 3 + 1] = gold ? 0.8 : 0.9; dustCol[i * 3 + 2] = gold ? 0.4 : 0.82;
+      dustSeed.push(a * 10);
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    dustGeo.setAttribute('color', new THREE.BufferAttribute(dustCol, 3));
+    const dustMat = new THREE.PointsMaterial({ size: 2.6, vertexColors: true, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+    const dust = new THREE.Points(dustGeo, dustMat); studio.add(dust);
+
+    // --- lights
+    scene.add(new THREE.HemisphereLight(0x9be8e0, 0x0b1e22, 0.95));
+    const keyLight = new THREE.DirectionalLight(0xfff2dc, 1.65); keyLight.position.set(-140, 250, 230); scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x38e3d0, 1.45); rimLight.position.set(170, 170, -150); scene.add(rimLight);
+    const goldFill = new THREE.DirectionalLight(0xffc35a, 0.6); goldFill.position.set(-210, 120, -40); scene.add(goldFill);
+    const frontFill = new THREE.DirectionalLight(0x9fe8e0, 0.35); frontFill.position.set(40, 70, 220); scene.add(frontFill);
+
+    // =========================================================================
+    // THE BOSS
+    // =========================================================================
+    const rig = createTaipan3D();
+    rig.group.name = 'taipan3d_stage_instance';
+    scene.add(rig.group);
+
+    // =========================================================================
+    // STATE MACHINE + RENDER LOOP (deterministic "settle" for screenshots)
+    // =========================================================================
+    const DESCS = {
+      idle: ['IDLE', 'smug sway · hefted Meriam Amplop · monocle glint'],
+      walk: ['WALK', 'waddling strut · cape of Rp fluttering'],
+      windup: ['WINDUP', 'cannon swinging on target'],
+      attack: ['ATTACK', 'unleashing the Meriam Amplop'],
+      roar: ['ROAR', 'boastful tycoon laugh · cannon hoisted'],
+      hit: ['HIT', 'recoil · monocle pop-out'],
+      stagger: ['STAGGER', 'dazed wobble · stars over the crown'],
+      spawn: ['SPAWN', 'crouched dock landing'],
+    };
+    let cur = { anim: 'idle', animT: 0.2, attackKind: '', enraged: false };
+    let simTime = 0.35;
+    let hold = false;
+    let lastWall = performance.now();
+
+    const capAnim = document.getElementById('capAnim');
+    const capDesc = document.getElementById('capDesc');
+    const badge = document.getElementById('badge');
+    function describe() {
+      const a = cur.anim, k = cur.attackKind;
+      let title = (DESCS[a] ? DESCS[a][0] : a.toUpperCase());
+      let desc = DESCS[a] ? DESCS[a][1] : '';
+      if (a === 'windup') { title = 'WINDUP'; desc = (k === 'shoot' || k === 'cannon') ? 'cannon levelled · charge glow building' : 'Meriam Amplop raised overhead · charging'; }
+      else if (a === 'attack') {
+        if (k === 'shoot' || k === 'cannon') { title = k === 'cannon' ? 'CANNON FIRE' : 'SHOOT'; desc = 'recoil · brim-petals open · muzzle flash'; }
+        else if (k === 'slam') { title = 'SLAM'; desc = 'ground smash · shock ring · dust'; }
+        else if (k === 'rain' || k === 'goldRain' || k === 'cast') { title = (k === 'goldRain' ? 'GOLD RAIN' : k === 'cast' ? 'CAST' : 'RAIN'); desc = 'cannon raised to the sky · summoning debt'; }
+        else if (k === 'summon') { title = 'SUMMON'; desc = 'commanding gesture · collectors incoming'; }
+        else { title = 'ATTACK'; desc = 'Meriam Amplop'; }
+      }
+      if (a === 'roar' && cur.enraged) { title = 'ENRAGED ROAR'; desc = 'boastful laugh · emerald & gold inferno'; }
+      if (cur.enraged && a === 'idle') { title = 'ENRAGED'; desc = 'emerald & gold flame aura · glowing eyes'; }
+      capAnim.textContent = title;
+      capDesc.textContent = desc;
+      badge.classList.toggle('on', !!cur.enraged);
+    }
+    function setState(partial) {
+      cur = { ...cur, ...partial };
+      hold = false;
+      describe();
+    }
+    function settle(seconds = 1.25) {
+      const n = Math.max(1, Math.round(seconds * 60));
+      for (let i = 0; i < n; i++) { simTime += 1 / 60; rig.update(cur, simTime, 1 / 60); }
+      hold = true;
+      updateStudio(simTime);
+      renderer.render(scene, camera);
+    }
+    function updateStudio(t) {
+      // drifting dust motes
+      const pos = dustGeo.attributes.position;
+      for (let i = 0; i < dustCount; i++) {
+        const seed = dustSeed[i];
+        let y = pos.getY(i) + 0.045 + 0.02 * Math.sin(t * 0.7 + seed);
+        if (y > 198) y = 4;
+        pos.setY(i, y);
+        pos.setX(i, pos.getX(i) + 0.018 * Math.sin(t * 0.5 + seed * 1.7));
+      }
+      pos.needsUpdate = true;
+      // subtle shaft breathing
+      shafts.forEach((m, i) => { m.material.opacity = (i === 0 ? 0.070 : 0.060) * (1 + 0.18 * Math.sin(t * 0.8 + i * 1.7)); });
+    }
+
+    function render() { updateStudio(simTime); renderer.render(scene, camera); }
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastWall) / 1000); lastWall = now;
+      if (!hold) {
+        simTime += dt;
+        rig.update(cur, simTime, dt);
+      }
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    // keyboard shortcuts for manual review
+    const PRESETS = [
+      ['idle', { anim: 'idle', attackKind: '', enraged: false }],
+      ['walk', { anim: 'walk', animT: 0.25, attackKind: '', enraged: false }],
+      ['windup', { anim: 'windup', animT: 0.9, attackKind: 'shoot', enraged: false }],
+      ['fire', { anim: 'attack', animT: 0.1, attackKind: 'shoot', enraged: false }],
+      ['slam', { anim: 'attack', animT: 0.32, attackKind: 'slam', enraged: false }],
+      ['cast', { anim: 'attack', animT: 0.52, attackKind: 'rain', enraged: false }],
+      ['roar', { anim: 'roar', animT: 0.5, attackKind: '', enraged: false }],
+      ['rage', { anim: 'idle', animT: 0.2, attackKind: '', enraged: true }],
+      ['stun', { anim: 'stagger', animT: 0.4, attackKind: '', enraged: false }],
+      ['spawn', { anim: 'spawn', animT: 0.12, attackKind: '', enraged: false }],
+    ];
+    const keysEl = document.getElementById('keys');
+    PRESETS.forEach(([label, st]) => {
+      const b = document.createElement('button'); b.textContent = label;
+      b.addEventListener('click', () => { setState(st); settle(1.3); });
+      keysEl.appendChild(b);
+    });
+
+    // hooks for the automated harness
+    window.__taipan = {
+      rig, scene, camera, renderer, THREE,
+      setState, settle, describe,
+      getState: () => ({ ...cur }),
+      debug: () => {
+        rig.group.updateMatrixWorld(true);
+        // visible-geometry bounding box (skip hidden FX, sprites and aura flares)
+        const b = new THREE.Box3(); b.makeEmpty();
+        const tmp = new THREE.Box3();
+        const chainVisible = (o) => { let p = o; while (p) { if (p.visible === false) return false; p = p.parent; } return true; };
+        rig.group.traverse((o) => {
+          if (!o.isMesh || o.isInstancedMesh || o.userData.isOutline) return;
+          if (!chainVisible(o) || !o.geometry) return;
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          if (!o.geometry.boundingBox) return;
+          tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+          b.union(tmp);
+        });
+        const muzzle = rig.group.getObjectByName('taipan_muzzle');
+        const wp = new THREE.Vector3(); if (muzzle) muzzle.getWorldPosition(wp);
+        const aura = rig.group.getObjectByName('taipan_aura');
+        const shock = rig.group.getObjectByName('taipan_shock');
+        const shadow = rig.group.getObjectByName('taipan_shadow');
+        let meshes = 0, outlines = 0, sprites = 0;
+        rig.group.traverse((o) => { if (o.isSprite) sprites++; else if (o.isMesh) { if (o.userData.isOutline) outlines++; else meshes++; } });
+        return {
+          simTime, state: { ...cur }, bbox: { min: b.min.toArray(), max: b.max.toArray() },
+          groupPos: rig.group.position.toArray(), groupRotY: rig.group.rotation.y,
+          muzzleWorld: wp.toArray(), auraVisible: !!(aura && aura.visible), shockVisible: !!(shock && shock.visible),
+          shockScale: shock ? shock.scale.x : 0,
+          shadow: shadow ? { sx: shadow.scale.x, sy: shadow.scale.y, op: shadow.material.opacity, blob: !!shadow.userData.isBlobShadow } : null,
+          meshes, outlines, sprites, height: rig.height,
+        };
+      },
+    };
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      placeCamera();
+      render();
+    });
+
+    describe();
+    // settle idle before revealing
+    settle(1.6);
+    render();
+    window.__taipan.settle = settle;
+    window.__ready = true;
+    requestAnimationFrame((t) => { lastWall = t; requestAnimationFrame(loop); });
+  </script>
+</body>
+</html>

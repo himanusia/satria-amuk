@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>Enemy Art Preview — SATRIA AMUK</title>
+<style>
+  html, body { margin: 0; background: #120d11; color: #f4ead2; font-family: 'Trebuchet MS', system-ui, sans-serif; }
+  body { padding: 20px; }
+  h1 { font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; color: #ffcf4a; margin: 0 0 12px; }
+  canvas { display: block; max-width: 100%; height: auto; border: 2px solid #3a2c30; border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,0.55); }
+  .note { opacity: 0.65; font-size: 12px; margin: 8px 0 0; }
+  #err { color: #ff6a5a; white-space: pre-wrap; font: 12px/1.4 monospace; }
+</style>
+</head>
+<body>
+<h1>SATRIA AMUK — Enemy Art Preview</h1>
+<canvas id="stage"></canvas>
+<p class="note" id="note"></p>
+<pre id="err"></pre>
+<script type="module">
+import { drawEnemy, getEnemyHeight, drawEnemyPortrait } from '../src/art_enemies.js';
+
+window.__errors = [];
+window.addEventListener('error', (e) => window.__errors.push(String(e.message || e.error)));
+window.addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));
+
+const params = new URLSearchParams(location.search);
+const view = params.get('view') || 'bosses';
+const stage = document.getElementById('stage');
+const note = document.getElementById('note');
+const ctx = stage.getContext('2d');
+const TAU = Math.PI * 2;
+
+function setStage(w, h) {
+  stage.width = w; stage.height = h;
+  stage.style.width = w + 'px';
+  stage.style.height = h + 'px';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function bgComic(w, h, top = '#1a1118', bottom = '#2c1820') {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, top); g.addColorStop(1, bottom);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // subtle halftone dots
+  ctx.save();
+  ctx.globalAlpha = 0.06; ctx.fillStyle = '#ffd9a0';
+  for (let y = 14; y < h; y += 26) {
+    for (let x = (Math.floor(y / 26) % 2) * 13 + 10; x < w; x += 26) {
+      ctx.beginPath(); ctx.arc(x, y, 2.1, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function label(txt, x, y, size = 14, color = '#f4ead2', align = 'left') {
+  ctx.save();
+  ctx.font = `700 ${size}px 'Trebuchet MS', sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(10,7,9,0.72)';
+  const w = ctx.measureText(txt).width;
+  const px = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  ctx.fillRect(px - 7, y - size * 0.72, w + 14, size * 1.44);
+  ctx.fillStyle = color; ctx.fillText(txt, x, y);
+  ctx.restore();
+}
+
+function drawFigure(kind, x, feetY, zoom, e, time = 0, flip = 1) {
+  ctx.save();
+  ctx.translate(x, feetY);
+  ctx.scale(zoom * flip, zoom);
+  drawEnemy(ctx, { kind, aura: 0.7, hpRatio: 1, ...e }, time);
+  ctx.restore();
+}
+
+/* ---------------- GRUNT GRID ---------------- */
+function viewGrunts(filterAnim) {
+  const W = 1840, H = 1250;
+  setStage(W, H);
+  bgComic(W, H, '#181117', '#24161d');
+  const kinds = ['tikus', 'penjarah', 'perisai'];
+  const cols = filterAnim ? filterAnim : ['walk', 'windup', 'attack', 'hit'];
+  const colW = 448;
+  const rowH = 394;
+  kinds.forEach((kind, r) => {
+    const rowTop = 56 + r * rowH;
+    const baseY = rowTop + 346; // feet line
+    ctx.fillStyle = r % 2 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.14)';
+    ctx.fillRect(10, rowTop, W - 20, rowH - 10);
+    label(`${kind.toUpperCase()}  ·  base ${getEnemyHeight(kind)}px  ·  shown 3×`, 28, rowTop + 18, 17, '#ffcf4a');
+    // ground line
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,220,160,0.16)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(70, baseY); ctx.lineTo(W - 24, baseY); ctx.stroke();
+    ctx.restore();
+    cols.forEach((anim, c) => {
+      const cx = 232 + c * colW;
+      const variant = c % 3;
+      const e = { kind, variant, anim, animT: 0.25, aura: 0.5 };
+      if (anim === 'walk') e.animT = 0.25;
+      if (anim === 'windup') e.animT = 0.4;
+      if (anim === 'attack') e.animT = 0.5;
+      if (anim === 'hit') e.animT = 0.3;
+      // soft ground shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath(); ctx.ellipse(cx + 8, baseY + 5, kind === 'perisai' ? 82 : 68, 12, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+      drawFigure(kind, cx, baseY, 3, e, 0.37 + c * 0.23);
+      label(anim + (anim === 'walk' ? ' f1' : '') + ' · v' + variant, 92 + c * colW, baseY + 21, 13, '#d9c9b2');
+    });
+  });
+  note.textContent = `Grunts 3× — columns: ${cols.join(', ')}. Cached 2× offscreen frames blitted via drawEnemy.`;
+}
+
+/* ---------------- GRUNT VARIANTS ---------------- */
+function viewGruntVariants() {
+  const W = 1760, H = 980;
+  setStage(W, H);
+  bgComic(W, H, '#171117', '#22161c');
+  const kinds = ['tikus', 'penjarah', 'perisai'];
+  const anims = ['idle', 'walk', 'windup', 'attack'];
+  const cellH = 304;
+  kinds.forEach((kind, r) => {
+    const rowTop = 58 + r * cellH;
+    label(kind.toUpperCase() + ' — variants 0 / 1 / 2  ·  idle · walk · windup · attack', 26, rowTop + 16, 15, '#ffcf4a');
+    for (let v = 0; v < 3; v++) {
+      const cellX = 18 + v * 580;
+      const baseY = rowTop + 246;
+      ctx.fillStyle = v % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.12)';
+      ctx.fillRect(cellX + 6, rowTop + 30, 562, cellH - 34);
+      label('variant ' + v, cellX + 22, rowTop + 46, 12, '#c9b8a0');
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,220,160,0.14)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cellX + 14, baseY); ctx.lineTo(cellX + 560, baseY); ctx.stroke();
+      ctx.restore();
+      anims.forEach((anim, i) => {
+        const fx = cellX + 72 + i * 128;
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath(); ctx.ellipse(fx + 3, baseY + 4, kind === 'perisai' ? 54 : 45, 7, 0, 0, TAU); ctx.fill();
+        ctx.restore();
+        drawFigure(kind, fx, baseY, 1.28, { variant: v, anim, animT: 0.3 }, 0.5 + i * 0.2);
+        label(anim, fx - 34, baseY + 20, 10, '#d9c9b2');
+      });
+    }
+  });
+  note.textContent = 'All 3 variants per grunt kind (idle / walk / windup / attack).';
+}
+
+/* ---------------- PREMAN SHEET ---------------- */
+function drawGround(x, y, w, color = 'rgba(0,0,0,0.42)') {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(x, y + 4, w, w * 0.14, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+function sheetGrid(title, items, opts) {
+  const o = opts || {};
+  const W = o.w || 1700, H = o.h || 960;
+  const cols = o.cols || 4, rows = Math.ceil(items.length / cols);
+  const cw = (W - 40) / cols, ch = (H - 110) / rows;
+  setStage(W, H);
+  bgComic(W, H, o.top || '#170f15', o.bottom || '#29161c');
+  label(title, 26, 32, 22, '#ffcf4a');
+  items.forEach((it, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    const cx = 20 + c * cw + cw / 2 + (it.dx || 0);
+    const baseY = 96 + r * ch + ch - 34;
+    // ground shadow + line
+    drawGround(cx, baseY, it.shadow || 70);
+    ctx.save(); ctx.strokeStyle = 'rgba(255,220,160,0.10)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(20 + c * cw + 20, baseY); ctx.lineTo(20 + (c + 1) * cw - 20, baseY); ctx.stroke(); ctx.restore();
+    drawFigure(it.kind, cx, baseY, it.zoom || 1.5, it.e, it.time === undefined ? 0.6 : it.time);
+    label(it.label, 20 + c * cw + 26, 96 + r * ch + 18, 14, '#f4ead2');
+  });
+  note.textContent = title;
+}
+
+function viewPremanSheet() {
+  const kind = 'preman';
+  const items = [
+    { kind, label: 'idle', e: { anim: 'idle', variant: 0 }, time: 0.6, zoom: 1.32 },
+    { kind, label: 'walk (animT .25)', e: { anim: 'walk', animT: 0.25 }, time: 0.6, zoom: 1.32 },
+    { kind, label: 'windup', e: { anim: 'windup', animT: 0.6 }, time: 0.6, zoom: 1.18, dx: -12 },
+    { kind, label: 'attack · swipe', e: { anim: 'attack', attackKind: 'swipe', animT: 0.55 }, time: 0.6, zoom: 1.08, dx: -46 },
+    { kind, label: 'attack · slam', e: { anim: 'attack', attackKind: 'slam', animT: 0.55 }, time: 0.6, zoom: 1.0, dx: -48 },
+    { kind, label: 'attack · sweep', e: { anim: 'attack', attackKind: 'sweep', animT: 0.55 }, time: 0.6, zoom: 0.98, dx: -48 },
+    { kind, label: 'cast', e: { anim: 'cast', animT: 0.5 }, time: 0.6, zoom: 1.02, dx: -24 },
+    { kind, label: 'hit', e: { anim: 'hit', animT: 0.4 }, time: 0.6, zoom: 1.25, dx: -8 },
+    { kind, label: 'stagger', e: { anim: 'stagger', animT: 0.4 }, time: 0.8, zoom: 1.07, dx: -34 },
+    { kind, label: 'roar', e: { anim: 'attack', attackKind: 'roar', animT: 0.5, aura: 1 }, time: 0.6, zoom: 1.0, dx: -22 },
+    { kind, label: 'spawn', e: { anim: 'spawn', animT: 0.5 }, time: 0.6, zoom: 1.25, dx: -10 },
+    { kind, label: 'rage idle', e: { anim: 'idle', rage: true, aura: 1 }, time: 0.6, zoom: 1.32 },
+  ];
+  sheetGrid('PREMAN PASAR — animation sheet (vector live)', items, { w: 1700, h: 1000, cols: 4 });
+}
+
+/* ---------------- BOSS MASTER VIEW ---------------- */
+function viewBosses() {
+  const W = 1400, H = 810;
+  setStage(W, H);
+  // dramatic night sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#0d0812'); sky.addColorStop(0.55, '#27101b'); sky.addColorStop(0.8, '#4a1a1c'); sky.addColorStop(1, '#1a0e0d');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  // glowing eclipse / moon behind final bosses
+  const halo = ctx.createRadialGradient(1050, 248, 30, 1050, 248, 340);
+  halo.addColorStop(0, 'rgba(255,205,80,0.5)'); halo.addColorStop(0.45, 'rgba(255,120,40,0.22)'); halo.addColorStop(1, 'rgba(255,80,30,0)');
+  ctx.fillStyle = halo; ctx.fillRect(500, 0, 900, 660);
+  ctx.fillStyle = '#1a0f16'; ctx.beginPath(); ctx.arc(1050, 248, 152, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,207,74,0.6)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(1050, 248, 152, 0, TAU); ctx.stroke();
+  // sword-like skyline also behind preman for composition
+  const halo2 = ctx.createRadialGradient(160, 560, 20, 160, 560, 250);
+  halo2.addColorStop(0, 'rgba(210,40,36,0.22)'); halo2.addColorStop(1, 'rgba(210,40,36,0)');
+  ctx.fillStyle = halo2; ctx.fillRect(0, 280, 460, 420);
+  // distant skyline silhouettes
+  ctx.fillStyle = '#160c13';
+  let bx = 0; let seed = 7;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  while (bx < W) {
+    const bw = 32 + rnd() * 60; const bh = 60 + rnd() * 150;
+    ctx.fillRect(bx, 690 - bh, bw, bh);
+    ctx.fillStyle = 'rgba(255,190,90,0.25)';
+    for (let wy = 690 - bh + 14; wy < 680; wy += 22) for (let wx = bx + 8; wx < bx + bw - 8; wx += 16) if (rnd() > 0.55) ctx.fillRect(wx, wy, 5, 8);
+    ctx.fillStyle = '#160c13';
+    bx += bw + 6 + rnd() * 12;
+  }
+  // ground
+  const gr = ctx.createLinearGradient(0, 680, 0, H);
+  gr.addColorStop(0, '#3a1c18'); gr.addColorStop(1, '#0e090c');
+  ctx.fillStyle = gr; ctx.fillRect(0, 680, W, H - 680);
+  ctx.strokeStyle = 'rgba(255,200,110,0.4)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, 681); ctx.lineTo(W, 681); ctx.stroke();
+  // embers
+  for (let i = 0; i < 40; i++) {
+    const ex = rnd() * W, ey = 80 + rnd() * 560, er = 1 + rnd() * 2.6;
+    ctx.fillStyle = i % 3 ? 'rgba(255,170,60,0.55)' : 'rgba(255,225,130,0.7)';
+    ctx.beginPath(); ctx.arc(ex, ey, er, 0, TAU); ctx.fill();
+  }
+  const gY = 708;
+  const zoom = 1.27;
+  const casts = [
+    { kind: 'preman', x: 118, variant: 0, anim: 'idle', aura: 0.4, name: 'PREMAN PASAR', sub: 'Juragan Golok Kawasan' },
+    { kind: 'taipan', x: 328, variant: 0, anim: 'idle', aura: 0.4, name: 'TAIPAN', sub: 'Raja Peti Kemas & Utang' },
+    { kind: 'koruptor', x: 612, phase: 1, anim: 'idle', aura: 0.7, name: 'SANG KORUPTOR', sub: 'Musuh Terakhir Rakyat' },
+    { kind: 'raksasa', x: 1082, anim: 'idle', aura: 0.85, name: 'RAKSASA KORUPSI', sub: 'Bapak Segala Anggaran' },
+  ];
+  casts.forEach((c, i) => {
+    const sw = c.kind === 'raksasa' ? 150 : c.kind === 'preman' || c.kind === 'taipan' ? 62 : 54;
+    drawGround(c.x + 8, gY + 12, sw, 'rgba(0,0,0,0.55)');
+    drawFigure(c.kind, c.x, gY, zoom, c, 0.8 + i * 0.4);
+  });
+  // bottom caption strip
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,6,10,0.72)'; ctx.fillRect(0, 752, W, 58);
+  ctx.strokeStyle = 'rgba(255,207,74,0.45)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, 752); ctx.lineTo(W, 752); ctx.stroke();
+  casts.forEach((c, i) => {
+    const cx = [120, 330, 612, 1085][i];
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffcf4a'; ctx.font = "900 17px 'Arial Black', Impact, sans-serif";
+    ctx.fillText(c.name, cx, 771);
+    ctx.fillStyle = '#d8c9b5'; ctx.font = "600 12px 'Trebuchet MS', sans-serif";
+    ctx.fillText(c.sub, cx, 791);
+  });
+  ctx.restore();
+  // title strip
+  ctx.save();
+  ctx.fillStyle = 'rgba(10,6,10,0.82)'; ctx.fillRect(0, 0, W, 66);
+  ctx.fillStyle = '#ffcf4a'; ctx.font = "900 28px 'Arial Black', Impact, sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('SATRIA AMUK', 28, 27);
+  ctx.fillStyle = '#f4ead2'; ctx.font = "700 14px 'Trebuchet MS', sans-serif";
+  ctx.fillText('PARADE BOS  ·  skala relatif  ·  zoom 1.27  ·  kanvas 1400×810', 30, 50);
+  ctx.restore();
+  note.textContent = 'Bosses on dramatic 1400x810 backdrop at shared zoom 1.27.';
+}
+
+/* ---------------- BOSS SHEETS ---------------- */
+function viewTaipanSheet() {
+  const kind = 'taipan';
+  const items = [
+    { kind, label: 'idle', e: { anim: 'idle', variant: 0 }, time: 0.6, zoom: 1.16 },
+    { kind, label: 'walk (animT .25)', e: { anim: 'walk', animT: 0.25 }, time: 0.6, zoom: 1.16 },
+    { kind, label: 'windup · shoot', e: { anim: 'windup', animT: 0.6 }, time: 0.6, zoom: 1.16, dx: -4 },
+    { kind, label: 'windup · slam', e: { anim: 'windup', attackKind: 'slam', animT: 0.6 }, time: 0.6, zoom: 1.03, dx: 0 },
+    { kind, label: 'attack · shoot', e: { anim: 'attack', attackKind: 'shoot', animT: 0.5 }, time: 0.6, zoom: 1.0, dx: -26 },
+    { kind, label: 'attack · slam', e: { anim: 'attack', attackKind: 'slam', animT: 0.5 }, time: 0.6, zoom: 0.96, dx: -34 },
+    { kind, label: 'cast / rain', e: { anim: 'attack', attackKind: 'rain', animT: 0.5, aura: 1 }, time: 0.6, zoom: 1.0, dx: -6 },
+    { kind, label: 'roar / phase', e: { anim: 'roar', aura: 1 }, time: 0.6, zoom: 0.98, dx: 0 },
+    { kind, label: 'hit', e: { anim: 'hit', animT: 0.4 }, time: 0.6, zoom: 1.14 },
+    { kind, label: 'stagger', e: { anim: 'stagger', animT: 0.4 }, time: 0.8, zoom: 1.1, dx: -12 },
+    { kind, label: 'spawn', e: { anim: 'spawn', animT: 0.5 }, time: 0.6, zoom: 1.16 },
+    { kind, label: 'rage idle', e: { anim: 'idle', rage: true, aura: 1 }, time: 0.6, zoom: 1.16 },
+  ];
+  sheetGrid('TAIPAN — animation sheet (vector live)', items, { w: 1700, h: 1000, cols: 4, top: '#0c1714', bottom: '#15261d' });
+}
+
+function viewKoruptorSheet() {
+  const kind = 'koruptor';
+  const items = [
+    { kind, label: 'idle', e: { anim: 'idle', phase: 1 }, time: 0.6, zoom: 1.06, dx: -6 },
+    { kind, label: 'walk', e: { anim: 'walk', animT: 0.25 }, time: 0.6, zoom: 1.06, dx: -6 },
+    { kind, label: 'windup', e: { anim: 'windup', animT: 0.6 }, time: 0.6, zoom: 0.94, dx: -10 },
+    { kind, label: 'attack · swipe/slam', e: { anim: 'attack', attackKind: 'slam', animT: 0.55 }, time: 0.6, zoom: 0.82, dx: -56 },
+    { kind, label: 'attack · stab', e: { anim: 'attack', attackKind: 'stab', animT: 0.55 }, time: 0.6, zoom: 0.84, dx: -48 },
+    { kind, label: 'attack · cast', e: { anim: 'attack', attackKind: 'cast', animT: 0.5, aura: 1 }, time: 0.6, zoom: 0.86, dx: -20 },
+    { kind, label: 'attack · laser', e: { anim: 'attack', attackKind: 'laser', animT: 0.5, aura: 1 }, time: 0.6, zoom: 0.74, dx: -76 },
+    { kind, label: 'roar / phase', e: { anim: 'roar', aura: 1 }, time: 0.6, zoom: 0.86, dx: -16 },
+    { kind, label: 'hit', e: { anim: 'hit', animT: 0.4 }, time: 0.6, zoom: 1.0, dx: -8 },
+    { kind, label: 'stagger', e: { anim: 'stagger', animT: 0.4 }, time: 0.8, zoom: 0.96, dx: -14 },
+    { kind, label: 'spawn', e: { anim: 'spawn', animT: 0.5 }, time: 0.6, zoom: 1.06, dx: -6 },
+    { kind, label: 'rage idle', e: { anim: 'idle', rage: true, aura: 1 }, time: 0.6, zoom: 1.06, dx: -6 },
+  ];
+  sheetGrid('SANG KORUPTOR — Phase 1 animation sheet', items, { w: 1700, h: 1040, cols: 4, top: '#110b16', bottom: '#28141f' });
+}
+
+function viewRaksasaSheet() {
+  const kind = 'raksasa';
+  const items = [
+    { kind, label: 'idle', e: { anim: 'idle' }, time: 0.6, zoom: 0.72, shadow: 150, dx: -4 },
+    { kind, label: 'walk (animT .25)', e: { anim: 'walk', animT: 0.25 }, time: 0.6, zoom: 0.72, shadow: 150, dx: -4 },
+    { kind, label: 'windup', e: { anim: 'windup', animT: 0.6, aura: 1 }, time: 0.6, zoom: 0.68, shadow: 150, dx: -4 },
+    { kind, label: 'attack · slam', e: { anim: 'attack', attackKind: 'slam', animT: 0.55, aura: 1 }, time: 0.6, zoom: 0.62, shadow: 155, dx: -30 },
+    { kind, label: 'attack · stab', e: { anim: 'attack', attackKind: 'stab', animT: 0.55, aura: 1 }, time: 0.6, zoom: 0.64, shadow: 150, dx: -18 },
+    { kind, label: 'attack · cast', e: { anim: 'attack', attackKind: 'cast', animT: 0.5, aura: 1 }, time: 0.6, zoom: 0.65, shadow: 155, dx: -4 },
+    { kind, label: 'attack · laser', e: { anim: 'attack', attackKind: 'laser', animT: 0.5, aura: 1 }, time: 0.6, zoom: 0.57, shadow: 150, dx: -28 },
+    { kind, label: 'roar / phase', e: { anim: 'roar', aura: 1 }, time: 0.6, zoom: 0.66, shadow: 150, dx: 0 },
+    { kind, label: 'hit', e: { anim: 'hit', animT: 0.4 }, time: 0.6, zoom: 0.72, shadow: 150, dx: -4 },
+    { kind, label: 'stagger', e: { anim: 'stagger', animT: 0.4 }, time: 0.8, zoom: 0.68, shadow: 150, dx: -6 },
+    { kind, label: 'phase 2 emerge', e: { anim: 'spawn', animT: 0.5, aura: 1 }, time: 0.6, zoom: 0.72, shadow: 150, dx: -4 },
+    { kind, label: 'rage idle', e: { anim: 'idle', rage: true, aura: 1, hpRatio: 0.25 }, time: 0.6, zoom: 0.72, shadow: 150, dx: -4 },
+  ];
+  sheetGrid('RAKSASA KORUPSI — Phase 2 animation sheet', items, { w: 1700, h: 1280, cols: 4, top: '#0b100d', bottom: '#1c1a10' });
+}
+
+/* ---------------- PORTRAITS ---------------- */
+function viewPortraits() {
+  const W = 1400, H = 700;
+  setStage(W, H);
+  bgComic(W, H, '#131015', '#1d131b');
+  label('PORTRAIT — drawEnemyPortrait (hex codex busts)', 26, 30, 20, '#ffcf4a');
+  const kinds = ['tikus', 'penjarah', 'perisai', 'preman', 'taipan', 'koruptor', 'raksasa'];
+  const names = ['TIKUS BERDASI', 'BAJING LONCAT', 'OKNUM PERISAI', 'PREMAN PASAR', 'TAIPAN', 'SANG KORUPTOR', 'RAKSASA KORUPSI'];
+  kinds.forEach((k, i) => {
+    const x = 125 + i * 192, y = 270;
+    ctx.save();
+    drawEnemyPortrait(ctx, k, x, y, 174, 0.8 + i * 0.3);
+    ctx.restore();
+    label(names[i], x, y + 116, 13, '#f4ead2', 'center');
+    label(k, x, y + 134, 11, '#b9a892', 'center');
+  });
+  kinds.forEach((k, i) => {
+    const x = 170 + i * 176, y = 545;
+    ctx.save();
+    drawEnemyPortrait(ctx, k, x, y, 108, 1.4 + i * 0.2);
+    ctx.restore();
+  });
+  note.textContent = 'Hex busts at 174px and 108px.';
+}
+
+/* ---------------- HORDE PERF ---------------- */
+let hordeState = null;
+function viewHorde() {
+  const W = 1400, H = 810;
+  setStage(W, H);
+  bgComic(W, H, '#1a1216', '#2b171c');
+  // floor
+  const gr = ctx.createLinearGradient(0, 430, 0, H);
+  gr.addColorStop(0, '#40261f'); gr.addColorStop(1, '#1a1012');
+  ctx.fillStyle = gr; ctx.fillRect(0, 430, W, H - 430);
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i++) { ctx.beginPath(); ctx.moveTo(0, 470 + i * i * 5 + i * 30); ctx.lineTo(W, 470 + i * i * 5 + i * 30); ctx.stroke(); }
+
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  const enemies = [];
+  const kinds = ['tikus', 'penjarah', 'perisai'];
+  for (let i = 0; i < 64; i++) {
+    const kind = kinds[i % 3 === 0 ? (i % 9 === 0 ? 2 : 0) : (i % 3 === 1 ? 0 : 1)];
+    const depth = 0.72 + rnd() * 0.42;
+    enemies.push({
+      kind, variant: i % 3, depth,
+      x: 70 + rnd() * (W - 140), y: 450 + rnd() * 320,
+      speed: (i % 2 ? 1 : -1) * (24 + rnd() * 42),
+      phase: rnd() * TAU, anim: rnd() > 0.25 ? 'walk' : (rnd() > 0.5 ? 'windup' : 'attack'),
+      flip: i % 2 ? 1 : -1,
+    });
+  }
+  enemies.sort((a, b) => a.depth - b.depth);
+  hordeState = { enemies, frames: 0, totalMs: 0, start: performance.now(), W, H, warmed: false };
+  drawHordeFrame(0);
+}
+
+function drawHordeFrame(now) {
+  const hs = hordeState;
+  if (!hs) return;
+  const { enemies, W, H } = hs;
+  bgComic(W, H, '#1a1216', '#2b171c');
+  const gr = ctx.createLinearGradient(0, 430, 0, H);
+  gr.addColorStop(0, '#40261f'); gr.addColorStop(1, '#1a1012');
+  ctx.fillStyle = gr; ctx.fillRect(0, 430, W, H - 430);
+  ctx.strokeStyle = 'rgba(0,0,0,0.24)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i++) { ctx.beginPath(); ctx.moveTo(0, 470 + i * i * 5 + i * 30); ctx.lineTo(W, 470 + i * i * 5 + i * 30); ctx.stroke(); }
+  const t = now / 1000;
+  for (const en of enemies) {
+    let x = en.x + Math.sin(t * 0.35 + en.phase) * 26;
+    const y = en.y + Math.sin(t * 0.8 + en.phase) * 3;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath(); ctx.ellipse(x, y + 2, 30 * en.depth, 7 * en.depth, 0, 0, TAU); ctx.fill();
+    ctx.translate(x, y);
+    ctx.scale(en.flip * en.depth * 1.12, en.depth * 1.12);
+    drawEnemy(ctx, { kind: en.kind, variant: en.variant, anim: en.anim, animT: ((t * 1.4 + en.phase) % 1), aura: 0 }, t + en.phase);
+    ctx.restore();
+  }
+  // HUD
+  const fps = hs.frames > 3 ? 1000 / (hs.totalMs / hs.frames) : 0;
+  ctx.save();
+  ctx.fillStyle = 'rgba(10,7,9,0.8)'; ctx.fillRect(0, 0, W, 54);
+  ctx.fillStyle = '#ffcf4a'; ctx.font = "900 22px 'Arial Black', Impact, sans-serif"; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('HORDE PERF — 64 grunts from 2× cache', 22, 27);
+  ctx.fillStyle = '#f4ead2'; ctx.font = "700 16px 'Trebuchet MS', sans-serif"; ctx.textAlign = 'right';
+  ctx.fillText(`frame ${hs.frames}  ·  avg draw ${(hs.frames > 0 ? hs.totalMs / hs.frames : 0).toFixed(2)} ms  ·  ${fps.toFixed(1)} fps`, W - 22, 27);
+  ctx.restore();
+}
+
+function tickHorde() {
+  if (view !== 'horde' || !hordeState) return;
+  const hs = hordeState;
+  const t0 = performance.now();
+  drawHordeFrame(t0);
+  const t1 = performance.now();
+  hs.totalMs += (t1 - t0);
+  hs.frames++;
+  if (!hs.warmed && hs.frames >= 12) {
+    // warmup done; reset stats for the measured run
+    hs.warmed = true; hs.totalMs = 0; hs.frames = 0;
+  } else if (hs.warmed && hs.frames >= 150) {
+    window.__hordePerf = { enemies: hs.enemies.length, frames: hs.frames, avgMs: hs.totalMs / hs.frames, fps: 1000 / (hs.totalMs / hs.frames) };
+    window.__hordeDone = true;
+    drawHordeFrame(t0);
+    return;
+  }
+  requestAnimationFrame(tickHorde);
+}
+
+window.__frames = 0;
+function drawStatic() {
+  if (view === 'grunts') viewGrunts();
+  else if (view === 'grunts_alt') viewGrunts(['idle', 'stagger', 'spawn', 'attack']);
+  else if (view === 'grunt_variants') viewGruntVariants();
+  else if (view === 'preman_sheet') viewPremanSheet();
+  else if (view === 'taipan_sheet') viewTaipanSheet();
+  else if (view === 'koruptor_sheet') viewKoruptorSheet();
+  else if (view === 'raksasa_sheet') viewRaksasaSheet();
+  else if (view === 'bosses') viewBosses();
+  else if (view === 'portraits') viewPortraits();
+  else if (view === 'horde') { viewHorde(); requestAnimationFrame(tickHorde); }
+  else viewBosses();
+  window.__ready = true;
+}
+
+// animation loop for idle previews: refresh static views gently (no-op for now); horde handles its own.
+drawStatic();
+
+// expose helpers for tests
+window.__art = { drawEnemy, getEnemyHeight, drawEnemyPortrait };
+</script>
+</body>
+</html>

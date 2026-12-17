@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Readability Markers 3D — Satria Amuk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%23ffd24a' stroke-width='2'/%3E%3C/svg%3E" />
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #10131a; overflow: hidden; color: #eef2fb;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #hud { position: fixed; left: 22px; top: 20px; pointer-events: none; user-select: none; z-index: 2; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 800; letter-spacing: .22em; color: #f6ecd2; text-shadow: 0 2px 12px rgba(0,0,0,.85); }
+  .brand .bar { width: 26px; height: 2px; background: linear-gradient(90deg, #ffd24a, transparent); border-radius: 2px; }
+  .brand b { font-size: 10px; letter-spacing: .14em; padding: 3px 6px; border-radius: 5px; background: #ffd24a; color: #201607; text-shadow: none; }
+  .brand span { color: #93a4bd; font-weight: 600; letter-spacing: .15em; }
+  #tabs { margin-top: 13px; display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; max-width: 720px; }
+  button.tab { appearance: none; border: 1px solid rgba(255,255,255,.16); background: rgba(10,14,21,.74); color: #cbd6ea;
+    font: 700 10.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .1em; padding: 10px 13px; border-radius: 999px; cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s, box-shadow .15s; white-space: nowrap; }
+  button.tab:hover { border-color: rgba(255,255,255,.38); color: #fff; }
+  button.tab.on { background: linear-gradient(180deg, rgba(255,210,74,.24), rgba(255,210,74,.09)); border-color: rgba(255,210,74,.7); color: #fff3cf; box-shadow: 0 0 22px rgba(255,190,60,.18); }
+  button#liveBtn { color: #bfefff; border-color: rgba(98,232,255,.35); }
+  button#liveBtn.on { background: rgba(98,232,255,.16); border-color: rgba(98,232,255,.7); color: #effcff; }
+  #sub { margin-top: 10px; font-size: 10.5px; letter-spacing: .09em; color: #a5b4cc; text-transform: uppercase; text-shadow: 0 1px 8px #000; max-width: 690px; line-height: 1.6; }
+  #legend { position: fixed; left: 22px; bottom: 20px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 10px; font-weight: 700; letter-spacing: .1em;
+    color: #a9b7cd; text-transform: uppercase; pointer-events: none; text-shadow: 0 1px 8px #000; z-index: 2; }
+  #legend span { display: inline-flex; align-items: center; gap: 6px; }
+  #legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: currentColor; box-shadow: 0 0 9px currentColor; }
+  #foot { position: fixed; right: 22px; bottom: 20px; font-size: 10px; letter-spacing: .11em; color: #8695ad; text-transform: uppercase; pointer-events: none; text-shadow: 0 1px 8px #000; z-index: 2; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud">
+  <div class="brand"><span class="bar"></span>READABILITY MARKERS <b>3D</b> <span>· SATRIA AMUK</span></div>
+  <div id="tabs">
+    <button class="tab" data-frame="brawl">01 · BRAWL + ATTACK ARC</button>
+    <button class="tab" data-frame="exposed">02 · BOSS EXPOSED + HERO ULT</button>
+    <button class="tab" id="liveBtn">▶ LIVE</button>
+  </div>
+  <div id="sub"></div>
+</div>
+
+<div id="legend">
+  <span style="color:#62e8ff"><i></i>Player</span>
+  <span style="color:#ffd24a"><i></i>Target / chevron</span>
+  <span style="color:#b58cff"><i></i>Boss P1</span>
+  <span style="color:#ffb23c"><i></i>Boss P2</span>
+  <span style="color:#ccff4a"><i></i>Exposed weak point</span>
+  <span style="color:#ff8f6a"><i></i>Boss reticle</span>
+</div>
+<div id="foot">1600×900 · FOV 46 · pooled · additive</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { G, toonMat, addOutline, basicMat, canvasTexture, mulberry32 } from '../src/three/kit.js';
+import { Markers3D } from '../src/three/markers3d.js';
+
+// ===========================================================================
+// Renderer / camera (gameplay angle: behind & above, looking toward -Z)
+// ===========================================================================
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.16;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const BG = 0x171a22;
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 1600, 4300);
+
+const camera = new THREE.PerspectiveCamera(46, 16 / 9, 2, 9000);
+camera.position.set(1100, 560, 1500);
+camera.lookAt(1100, 70, 650);
+
+// ===========================================================================
+// Lighting
+// ===========================================================================
+scene.add(new THREE.HemisphereLight(0xb7cbff, 0x3b2924, 1.22));
+const sun = new THREE.DirectionalLight(0xffd3a2, 2.7);
+sun.position.set(540, 1050, 1280);
+sun.target.position.set(1100, 0, 740);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -860;
+sun.shadow.camera.right = 860;
+sun.shadow.camera.top = 860;
+sun.shadow.camera.bottom = -760;
+sun.shadow.camera.near = 200;
+sun.shadow.camera.far = 3000;
+sun.shadow.bias = -0.0008;
+sun.shadow.normalBias = 1.2;
+scene.add(sun, sun.target);
+const rim = new THREE.DirectionalLight(0x7096ff, 1.35);
+rim.position.set(1820, 520, 360);
+rim.target.position.set(1100, 60, 740);
+scene.add(rim, rim.target);
+
+// ===========================================================================
+// Ground (mid-dark stone paving)
+// ===========================================================================
+function makeGroundTexture() {
+  const tex = canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#2c313a';
+    ctx.fillRect(0, 0, w, h);
+    const rng = mulberry32(0x771a);
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = (i + j) % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.075)';
+        ctx.fillRect(i * 128, j * 128, 128, 128);
+        for (let k = 0; k < 22; k++) {
+          const rx = i * 128 + rng() * 124;
+          const ry = j * 128 + rng() * 124;
+          ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.075)';
+          ctx.fillRect(rx, ry, 2 + rng() * 9, 1 + rng() * 3);
+        }
+      }
+    }
+    ctx.strokeStyle = 'rgba(11,14,20,0.62)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i <= 4; i++) {
+      ctx.beginPath(); ctx.moveTo(i * 128, 0); ctx.lineTo(i * 128, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * 128); ctx.lineTo(w, i * 128); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(176,190,220,0.075)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= 4; i++) {
+      ctx.beginPath(); ctx.moveTo(i * 128 + 3, 0); ctx.lineTo(i * 128 + 3, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * 128 + 3); ctx.lineTo(w, i * 128 + 3); ctx.stroke();
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(22, 20);
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+const groundTex = makeGroundTexture();
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(7000, 6000),
+  new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94, metalness: 0.04 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(1100, 0, -600);
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ===========================================================================
+// Dummy fighters (chunky toon capsules; one hero, one target grunt, one boss, flankers)
+// ===========================================================================
+function addPart(group, geo, mat, pos, opts = {}) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(pos[0], pos[1], pos[2]);
+  if (opts.rot) m.rotation.set(opts.rot[0], opts.rot[1], opts.rot[2]);
+  if (opts.scale) m.scale.set(opts.scale[0], opts.scale[1], opts.scale[2]);
+  if (opts.outline !== false) addOutline(m, opts.outline || 1.06);
+  m.castShadow = opts.shadow !== false;
+  group.add(m);
+  return m;
+}
+
+function makeGrunt({ x, z, color, accent, rotY = 0, scale = 1 }) {
+  const g = new THREE.Group();
+  const body = toonMat(color, { emissive: color, emissiveIntensity: 0.08 });
+  const trim = toonMat(accent, { emissive: accent, emissiveIntensity: 0.18 });
+  const dark = toonMat(0x251d26);
+  // legs
+  addPart(g, G.capsule(7, 10, 4, 10), dark, [-7.5, 12, 0], { outline: 1.07 });
+  addPart(g, G.capsule(7, 10, 4, 10), dark, [7.5, 12, 0], { outline: 1.07 });
+  // torso + belt
+  addPart(g, G.capsule(13.5, 15, 4, 10), body, [0, 33, 0], { scale: [1.08, 1, 0.9], outline: 1.055 });
+  addPart(g, G.box(29, 4.2, 22), trim, [0, 26.5, 0], { outline: 1.06 });
+  // pauldrons
+  addPart(g, G.sphere(8.2, 10, 7), body, [-16.5, 44, 0], { outline: 1.07 });
+  addPart(g, G.sphere(8.2, 10, 7), body, [16.5, 44, 0], { outline: 1.07 });
+  // helmet head
+  addPart(g, G.sphere(10.6, 12, 9), dark, [0, 53.6, 0], { outline: 1.065 });
+  addPart(g, G.box(17, 3.0, 5), trim, [0, 62.0, 2.5], { outline: 1.08, shadow: false });
+  // glowing eyes (front = local +Z)
+  const eyeMat = basicMat(accent);
+  eyeMat.toneMapped = false;
+  addPart(g, G.box(4.4, 2.4, 3.0), eyeMat, [-4.2, 54.6, 8.7], { outline: false, shadow: false });
+  addPart(g, G.box(4.4, 2.4, 3.0), eyeMat, [4.2, 54.6, 8.7], { outline: false, shadow: false });
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  g.scale.setScalar(scale);
+  scene.add(g);
+  return g;
+}
+
+function makeHero(x, z) {
+  const g = new THREE.Group();
+  const cloth = toonMat(0xe9e0d1, { emissive: 0x50483c, emissiveIntensity: 0.12 });
+  const skin = toonMat(0xdfaa84);
+  const dark = toonMat(0x241d27);
+  const red = toonMat(0xe8482f, { emissive: 0x5a1108, emissiveIntensity: 0.22 });
+  const gold = toonMat(0xffc857, { emissive: 0x5c3b08, emissiveIntensity: 0.25 });
+  // legs
+  addPart(g, G.capsule(9.5, 22, 4, 10), dark, [-10.5, 21.5, 0], { outline: 1.06 });
+  addPart(g, G.capsule(9.5, 22, 4, 10), dark, [10.5, 21.5, 0], { outline: 1.06 });
+  // torso
+  addPart(g, G.capsule(18.5, 20, 4, 10), cloth, [0, 59, 0], { scale: [1.16, 1, 0.82], outline: 1.05 });
+  // belt sash + back crest (local -Z faces camera since hero faces -Z)
+  addPart(g, G.box(43, 7.5, 32), red, [0, 48, 0], { outline: 1.055 });
+  addPart(g, G.box(13, 23, 4), gold, [0, 64, -15.8], { outline: 1.07 });
+  // red scarf collar
+  addPart(g, G.torus(14.5, 4.2, 6, 16), red, [0, 83.5, 0], { rot: [Math.PI / 2, 0, 0], outline: 1.06 });
+  // arm + legs? shoulders, arms, fists
+  for (const s of [-1, 1]) {
+    addPart(g, G.sphere(11.2, 10, 8), cloth, [s * 25, 76, 0], { outline: 1.065, scale: [1.05, 0.95, 1] });
+    addPart(g, G.capsule(6.8, 24, 4, 9), cloth, [s * 28.5, 62, 0], { rot: [0, 0, s * 0.22], outline: 1.065 });
+    addPart(g, G.sphere(7.6, 9, 7), skin, [s * 33.5, 44, 0.5], { outline: 1.065 });
+  }
+  // head, hair, headband, tails
+  addPart(g, G.sphere(13.8, 14, 10), skin, [0, 91, 0.6], { outline: 1.06 });
+  addPart(g, G.sphere(15.2, 14, 10), dark, [0, 96.2, -1.8], { outline: 1.055 });
+  addPart(g, G.torus(14.8, 2.4, 6, 18), gold, [0, 96.6, 0.2], { rot: [Math.PI / 2, 0, 0], outline: 1.07 });
+  addPart(g, G.box(4.5, 2.0, 21), red, [5.2, 93.2, -17.5], { rot: [0.38, 0.1, 0.05], outline: 1.08, shadow: false });
+  addPart(g, G.box(4.0, 2.0, 17), red, [-3.4, 91.2, -16.2], { rot: [0.26, -0.12, -0.06], outline: 1.08, shadow: false });
+  g.position.set(x, 0, z);
+  g.rotation.y = Math.PI; // back to camera, facing the boss (-Z)
+  scene.add(g);
+  return g;
+}
+
+function makeBoss(x, z) {
+  const g = new THREE.Group();
+  const armor = toonMat(0x702c25, { emissive: 0x37100c, emissiveIntensity: 0.35 });
+  const iron = toonMat(0x2f252e, { emissive: 0x120c14, emissiveIntensity: 0.2 });
+  const gold = toonMat(0xe2a83f, { emissive: 0x5c3a08, emissiveIntensity: 0.3 });
+  const eyeMat = basicMat(0xff6a2a);
+  eyeMat.toneMapped = false;
+  // boots + legs
+  for (const s of [-1, 1]) {
+    addPart(g, G.box(46, 18, 62), iron, [s * 34, 9, 8], { outline: 1.045 });
+    addPart(g, G.capsule(23, 26, 4, 10), iron, [s * 34, 40, 0], { outline: 1.04 });
+  }
+  // torso
+  addPart(g, G.capsule(52, 34, 5, 12), armor, [0, 108, 0], { scale: [1.14, 1, 0.82], outline: 1.035 });
+  // chest plate + gold emblem
+  addPart(g, G.box(72, 48, 16), iron, [0, 134, 32], { outline: 1.045 });
+  addPart(g, G.box(22, 22, 9), gold, [0, 134, 43], { rot: [0, 0, Math.PI / 4], outline: 1.06 });
+  // waist belt (aligns with the exposed waist halo at y ~ 98)
+  addPart(g, G.box(118, 13, 86), gold, [0, 98, 0], { outline: 1.045 });
+  addPart(g, G.box(32, 20, 12), iron, [0, 98, 46], { outline: 1.06 });
+  addPart(g, G.box(16, 11, 8), gold, [0, 98, 52], { rot: [0, 0, Math.PI / 4], outline: 1.08, shadow: false });
+  // shoulders + arm spikes + arms + fists
+  for (const s of [-1, 1]) {
+    addPart(g, G.sphere(30, 14, 10), iron, [s * 65, 151, 0], { scale: [1.05, 0.92, 1.0], outline: 1.04 });
+    addPart(g, G.cone(10, 28, 8), gold, [s * 99, 158, 0], { rot: [0, 0, -s * Math.PI / 2], outline: 1.06 });
+    addPart(g, G.capsule(17, 42, 4, 10), armor, [s * 77, 112, 0], { rot: [0, 0, s * 0.14], outline: 1.05 });
+    addPart(g, G.sphere(21, 12, 9), iron, [s * 84, 74, 8], { outline: 1.05 });
+  }
+  // head + crown + visor eyes
+  addPart(g, G.sphere(28, 16, 12), iron, [0, 186, 2], { outline: 1.04 });
+  addPart(g, G.torus(25, 4.5, 6, 18), gold, [0, 202, 2], { rot: [Math.PI / 2, 0, 0], outline: 1.06 });
+  addPart(g, G.box(36, 8, 7), iron, [0, 188, 26], { outline: 1.06, shadow: false });
+  addPart(g, G.box(11, 5.5, 6), eyeMat, [-11, 188, 29], { outline: false, shadow: false });
+  addPart(g, G.box(11, 5.5, 6), eyeMat, [11, 188, 29], { outline: false, shadow: false });
+  // jaw guard
+  addPart(g, G.box(28, 10, 16), iron, [0, 169, 21], { outline: 1.06, shadow: false });
+  addPart(g, G.box(14, 5, 5), gold, [0, 171, 30], { outline: 1.08, shadow: false });
+  g.position.set(x, 0, z);
+  scene.add(g);
+  return g;
+}
+
+// Cast: hero low-center, target grunt mid-field, boss huge at top, eight flankers around.
+const hero = makeHero(1100, 900);
+const targetDummy = makeGrunt({ x: 1100, z: 760, color: 0xa64a32, accent: 0x8ee8ff, rotY: 0.06, scale: 1.0 });
+const bossDummy = makeBoss(1100, 560);
+const FLANKERS = [
+  { x: 998, z: 836, color: 0x3c6f7e, accent: 0xffc857, rotY: 0.62, scale: 1.04 },
+  { x: 1206, z: 846, color: 0x744786, accent: 0xffd24a, rotY: -0.55, scale: 1.0 },
+  { x: 978, z: 720, color: 0x4b6a49, accent: 0xffa64a, rotY: 0.95, scale: 1.08 },
+  { x: 1228, z: 712, color: 0x85393a, accent: 0x9fe6ff, rotY: -0.82, scale: 1.02 },
+  { x: 922, z: 598, color: 0x3c4f78, accent: 0xffd24a, rotY: 1.12, scale: 1.12 },
+  { x: 1284, z: 604, color: 0x5a4839, accent: 0xff7a4a, rotY: -1.02, scale: 1.06 },
+  { x: 988, z: 452, color: 0x4b3b68, accent: 0xe6e0ff, rotY: 0.45, scale: 1.06 },
+  { x: 1218, z: 470, color: 0x3a5e5a, accent: 0xffcf5a, rotY: -0.35, scale: 1.1 },
+];
+const grunts = FLANKERS.map((f) => makeGrunt(f));
+
+// ===========================================================================
+// Markers + deterministic demo scenarios
+// ===========================================================================
+const markers = new Markers3D(scene);
+
+const scenarios = {
+  brawl: {
+    label: 'Normal auto-target · player dash ring · attack arc (life 0.72) · phase 1 boss ring · hit-confirm pulses',
+    time: 2.35,
+    data: {
+      player: { x: 1100, z: 900, color: 0x62e8ff, dash: true, ult: false },
+      target: { x: 1100, z: 760, color: 0x9fe8ff, isBoss: false },
+      boss: { x: 1100, z: 560, radius: 132, phase: 1, exposed: false },
+      attack: { x: 1100, z: 900, angle: Math.PI, reach: 215, arc: 1.55, color: 0x6fe8ff, life: 0.72 },
+    },
+    pulses: [
+      { delay: 0.11, x: 1100, z: 760, color: 0xffd24a },
+      { delay: 0.06, x: 998, z: 836, color: 0xff9a4a },
+    ],
+  },
+  exposed: {
+    label: 'Boss auto-target (red-gold, r=99) · hero ULT double ring · boss phase 2 · exposed weak point: gold-green rings + waist halo + 12 orbiting sparks · larger attack arc',
+    time: 2.6,
+    data: {
+      player: { x: 1100, z: 900, color: 0x62e8ff, dash: false, ult: true },
+      target: { x: 1100, z: 560, color: 0xffcf5a, isBoss: true, height: 214 },
+      boss: { x: 1100, z: 560, radius: 132, phase: 2, exposed: true },
+      attack: { x: 1100, z: 900, angle: Math.PI, reach: 300, arc: 2.0, color: 0x6fe8ff, life: 0.85 },
+    },
+    pulses: [
+      { delay: 0.17, x: 1100, z: 560, color: 0xffe46a },
+      { delay: 0.07, x: 1100, z: 560, color: 0xd8ff66 },
+      { delay: 0.06, x: 1206, z: 846, color: 0xff9a4a },
+    ],
+  },
+};
+
+const state = { paused: true, mode: 'brawl', time: scenarios.brawl.time, calls: 0, triangles: 0 };
+const subEl = document.getElementById('sub');
+const footEl = document.getElementById('foot');
+const liveBtn = document.getElementById('liveBtn');
+const tabs = [...document.querySelectorAll('button.tab[data-frame]')];
+
+function updateHud() {
+  for (const b of tabs) b.classList.toggle('on', b.dataset.frame === state.mode && state.paused);
+  liveBtn.classList.toggle('on', !state.paused);
+  liveBtn.textContent = state.paused ? '▶ LIVE' : '❚❚ PAUSE';
+  subEl.textContent = scenarios[state.mode].label;
+  footEl.textContent = `${state.paused ? 'PAUSED' : 'LIVE'} · FRAME ${state.mode.toUpperCase()} · FOV 46 · POOLED · ADDITIVE`;
+}
+
+function drawFrame() {
+  renderer.render(scene, camera);
+  state.calls = renderer.info.render.calls;
+  state.triangles = renderer.info.render.triangles;
+}
+
+// Drive the markers at absolute time T. Pulses are triggered at T - delay so their ages are exact.
+function driveScenario(s) {
+  const T = s.time;
+  const data = s.data;
+  for (let i = 0; i < 40; i++) markers.update(0.05, T - 0.3, data); // settle damped states; flush old pulses
+  let cur = T - 0.3;
+  const events = s.pulses.slice().sort((a, b) => b.delay - a.delay);
+  for (const ev of events) {
+    const trig = T - ev.delay;
+    if (trig > cur) {
+      markers.update(trig - cur, trig, data);
+      cur = trig;
+    }
+    markers.pulse(ev.x, ev.z, ev.color);
+  }
+  markers.update(T - cur, T, data);
+}
+
+function showFrame(name) {
+  const s = scenarios[name];
+  if (!s) return null;
+  state.paused = true;
+  state.mode = name;
+  state.time = s.time;
+  driveScenario(s);
+  drawFrame();
+  updateHud();
+  return { mode: name, time: s.time, calls: state.calls, triangles: state.triangles };
+}
+
+// Compare pixels with the marker group visible vs hidden to measure real on-screen marker coverage.
+function analyzeMarkers() {
+  const gl = renderer.getContext();
+  const w = gl.drawingBufferWidth;
+  const h = gl.drawingBufferHeight;
+  const read = (showMarkers) => {
+    markers.group.visible = showMarkers;
+    renderer.render(scene, camera);
+    const buf = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    return buf;
+  };
+  const withM = read(true);
+  const without = read(false);
+  markers.group.visible = true;
+  drawFrame();
+  let changed = 0, strong = 0, deltaSum = 0;
+  let minX = w, maxX = -1, minY = h, maxY = -1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      const i = row + x * 4;
+      const d = Math.abs(withM[i] - without[i]) + Math.abs(withM[i + 1] - without[i + 1]) + Math.abs(withM[i + 2] - without[i + 2]);
+      if (d > 18) {
+        changed++;
+        deltaSum += d;
+        if (d > 90) strong++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        // readPixels y is bottom-up; report CSS/top-down y.
+        const ty = h - 1 - y;
+        if (ty < minY) minY = ty;
+        if (ty > maxY) maxY = ty;
+      }
+    }
+  }
+  return {
+    width: w, height: h, changed, strong, coverage: changed / (w * h),
+    meanDelta: changed ? deltaSum / changed : 0,
+    bbox: changed ? { x0: minX, y0: minY, x1: maxX, y1: maxY } : null,
+    calls: state.calls, triangles: state.triangles,
+  };
+}
+
+function project(x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(camera);
+  const w = renderer.domElement.clientWidth || window.innerWidth;
+  const h = renderer.domElement.clientHeight || window.innerHeight;
+  return { x: Math.round((v.x * 0.5 + 0.5) * w), y: Math.round((-v.y * 0.5 + 0.5) * h), visible: v.z > -1 && v.z < 1 };
+}
+
+function bench(frames = 90) {
+  pause();
+  const s = scenarios[state.mode];
+  const simBase = s.time;
+  for (let i = 0; i < 8; i++) { markers.update(1 / 60, simBase + i / 60, s.data); drawFrame(); }
+  let updSum = 0, renSum = 0, updMax = 0, renMax = 0;
+  let simT = simBase + 8 / 60;
+  for (let i = 0; i < frames; i++) {
+    if (i % 18 === 0) markers.pulse(1100, 560, 0xffd24a);
+    const t0 = performance.now();
+    markers.update(1 / 60, simT, s.data);
+    const t1 = performance.now();
+    renderer.render(scene, camera);
+    const t2 = performance.now();
+    const u = t1 - t0, r = t2 - t1;
+    updSum += u; renSum += r; simT += 1 / 60;
+    if (u > updMax) updMax = u;
+    if (r > renMax) renMax = r;
+  }
+  const info = { frames, updateAvgMs: updSum / frames, updateMaxMs: updMax, frameRenderAvgMs: renSum / frames, frameRenderMaxMs: renMax };
+  showFrame(state.mode); // restore deterministic paused frame
+  return info;
+}
+
+// ===========================================================================
+// Resize, UI wiring, live loop
+// ===========================================================================
+function resize() {
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  if (state.paused) drawFrame();
+}
+window.addEventListener('resize', resize);
+
+function pause() { state.paused = true; updateHud(); }
+function resume() {
+  state.paused = false;
+  lastNow = 0;
+  updateHud();
+}
+let lastNow = 0;
+let liveT = scenarios.brawl.time;
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (state.paused) { lastNow = now; return; }
+  const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 0;
+  lastNow = now;
+  const s = scenarios[state.mode];
+  liveT += dt;
+  markers.update(dt, liveT, s.data);
+  drawFrame();
+}
+
+tabs.forEach((b) => b.addEventListener('click', () => {
+  liveT = scenarios[b.dataset.frame].time;
+  showFrame(b.dataset.frame);
+}));
+liveBtn.addEventListener('click', () => {
+  if (state.paused) {
+    liveT = state.time;
+    resume();
+  } else {
+    state.time = liveT;
+    pause();
+  }
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === '1') { liveT = scenarios.brawl.time; showFrame('brawl'); }
+  else if (e.key === '2') { liveT = scenarios.exposed.time; showFrame('exposed'); }
+  else if (e.key === ' ') { e.preventDefault(); liveBtn.click(); }
+});
+
+window.__preview = {
+  THREE, scene, camera, renderer, markers, scenarios, state,
+  showFrame, analyzeMarkers, project, bench, pause, resume, drawFrame,
+  focus: { hero, targetDummy, bossDummy, grunts },
+};
+
+resize();
+showFrame('brawl');
+requestAnimationFrame(loop);
+window.__ready = true;
+</script>
+</body>
+</html>

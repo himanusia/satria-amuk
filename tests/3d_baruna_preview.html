@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>BARUNA 3D — studio preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #04101f; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { createBaruna3D } from '/src/three/models_hero_baruna.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+
+// --- backdrop: deep navy / cyan vertical gradient
+const bgTex = (() => {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#03101f'); g.addColorStop(0.42, '#072642'); g.addColorStop(0.72, '#0a3152'); g.addColorStop(1, '#04121f');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 32, 512);
+  // subtle cyan halo behind center
+  const rg = ctx.createRadialGradient(16, 250, 0, 16, 250, 300);
+  rg.addColorStop(0, 'rgba(56,170,220,0.35)'); rg.addColorStop(1, 'rgba(56,170,220,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, 32, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+scene.background = bgTex;
+
+// --- ground: studio water-stage disc with ripple rings
+const groundTex = (() => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#04101d'; ctx.fillRect(0, 0, 1024, 1024);
+  const rg = ctx.createRadialGradient(512, 512, 10, 512, 512, 512);
+  rg.addColorStop(0, '#1b5f90'); rg.addColorStop(0.22, '#11436c'); rg.addColorStop(0.5, '#0a2644'); rg.addColorStop(0.82, '#061627'); rg.addColorStop(1, '#03101d');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, 1024, 1024);
+  // perspective-ish ripple rings
+  for (let i = 1; i <= 9; i++) {
+    const r = i * 46;
+    ctx.beginPath(); ctx.ellipse(512, 512, r, r, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = i % 2 ? 'rgba(79,227,224,0.22)' : 'rgba(90,170,235,0.16)';
+    ctx.lineWidth = i === 3 ? 4 : 2.2; ctx.stroke();
+  }
+  // spokes
+  ctx.strokeStyle = 'rgba(90,170,235,0.10)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(512 + Math.cos(a) * 70, 512 + Math.sin(a) * 70);
+    ctx.lineTo(512 + Math.cos(a) * 512, 512 + Math.sin(a) * 512); ctx.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+})();
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), new THREE.MeshBasicMaterial({ map: groundTex }));
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+// glowing stage ring + outer halo disc under the hero
+const stageRing = new THREE.Mesh(new THREE.TorusGeometry(36, 0.85, 8, 72),
+  new THREE.MeshBasicMaterial({ color: 0x4fe3e0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+stageRing.rotation.x = Math.PI / 2; stageRing.position.y = 0.5; scene.add(stageRing);
+const stageRing2 = new THREE.Mesh(new THREE.TorusGeometry(46, 0.4, 6, 72),
+  new THREE.MeshBasicMaterial({ color: 0x2f9fdc, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+stageRing2.rotation.x = Math.PI / 2; stageRing2.position.y = 0.4; scene.add(stageRing2);
+
+// --- lighting: hemisphere + warm key + cool rim + soft fill
+scene.add(new THREE.HemisphereLight(0xcfeaff, 0x0b1a30, 1.0));
+const key = new THREE.DirectionalLight(0xfff1d8, 2.05); key.position.set(95, 170, 150); scene.add(key);
+const rim = new THREE.DirectionalLight(0x5fdcff, 1.55); rim.position.set(-115, 90, -140); scene.add(rim);
+const fill = new THREE.DirectionalLight(0x4f8fd0, 0.55); fill.position.set(-80, 50, 130); scene.add(fill);
+
+// --- camera (38 deg, 3/4 front by default)
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 1, 3000);
+const VIEWS = {
+  hero: { az: 0.52, el: 0.07, dist: 335, tx: 2, ty: 75, tz: 4 },
+  back: { az: 2.70, el: 0.08, dist: 330, tx: 0, ty: 73, tz: -6 },
+  closeup: { az: 0.36, el: 0.03, dist: 150, tx: 0, ty: 97, tz: 4 },
+  closeupSide: { az: 0.95, el: 0.04, dist: 155, tx: 2, ty: 96, tz: 4 },
+  closeupBack: { az: 2.80, el: 0.05, dist: 195, tx: 0, ty: 88, tz: -8 },
+  trident: { az: 0.42, el: 0.10, dist: 170, tx: 8, ty: 118, tz: 6 },
+  run: { az: 0.62, el: 0.08, dist: 375, tx: 8, ty: 76, tz: 14 },
+  wide: { az: 0.56, el: 0.09, dist: 410, tx: 0, ty: 76, tz: 28 },
+  whirl: { az: -0.5, el: 0.1, dist: 430, tx: -10, ty: 76, tz: 12 },
+  high: { az: 0.56, el: 0.10, dist: 470, tx: 0, ty: 90, tz: 12 },
+  heavy: { az: 0.62, el: 0.15, dist: 450, tx: 0, ty: 74, tz: 36 },
+  ult: { az: 0.42, el: 0.05, dist: 515, tx: 8, ty: 102, tz: 0 },
+  low: { az: 0.5, el: 0.05, dist: 330, tx: 2, ty: 60, tz: 4 },
+};
+function setView(v) {
+  const o = typeof v === 'string' ? VIEWS[v] : Object.assign({}, VIEWS.hero, v || {});
+  camera.fov = o.fov || 38;
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  const ce = Math.cos(o.el), se = Math.sin(o.el);
+  camera.position.set(o.tx + Math.sin(o.az) * ce * o.dist, o.ty + se * o.dist, o.tz + Math.cos(o.az) * ce * o.dist);
+  camera.lookAt(o.tx, o.ty, o.tz);
+}
+
+// --- rig
+const rig = createBaruna3D();
+scene.add(rig.group);
+let simTime = 0;
+let lastAnim = { state: 'idle' };
+
+function render() { renderer.render(scene, camera); }
+
+function play(anim, steps = 1, dt = 1 / 60, view = null) {
+  lastAnim = anim;
+  for (let i = 0; i < steps; i++) {
+    simTime += dt;
+    rig.update(Object.assign({}, anim, { time: simTime }), dt, simTime);
+  }
+  if (view) setView(view);
+  render();
+  return debug();
+}
+
+function debug() {
+  const wp = new THREE.Vector3(), hr = new THREE.Vector3(), hl = new THREE.Vector3(), info = {};
+  const w = rig.group.getObjectByName('weapon');
+  w.getWorldPosition(wp);
+  rig.group.getObjectByName('markHandR').getWorldPosition(hr);
+  rig.group.getObjectByName('markHandL').getWorldPosition(hl);
+  info.gripDist = +hr.distanceTo(wp).toFixed(2);
+  info.handR = hr.toArray().map((v) => +v.toFixed(1));
+  info.handL = hl.toArray().map((v) => +v.toFixed(1));
+  info.weapon = wp.toArray().map((v) => +v.toFixed(1));
+  info.groupPos = rig.group.position.toArray().map((v) => +v.toFixed(3));
+  info.simTime = +simTime.toFixed(2);
+  return info;
+}
+
+function inspect() {
+  let meshes = 0, outlines = 0, sprites = 0, mats = new Set(), tris = 0;
+  rig.group.traverse((o) => {
+    if (o.userData && o.userData.isOutline) outlines++;
+    else if (o.isSprite) sprites++;
+    else if (o.isMesh) { meshes++; mats.add(o.material); const g = o.geometry; if (g && g.index) tris += g.index.count / 3; else if (g && g.attributes.position) tris += g.attributes.position.count / 3; }
+  });
+  const box = new THREE.Box3();
+  const res = { height: rig.height, meshes, outlines, sprites, materials: mats.size, triangles: Math.round(tris),
+    hasGroup: !!(rig.group && rig.group.isGroup), hasUpdate: typeof rig.update === 'function', hasDispose: typeof rig.dispose === 'function',
+    blob: null, bounds: null };
+  rig.group.traverse((o) => { if (o.userData && o.userData.isBlobShadow) res.blob = { rx: o.scale.x, rz: o.scale.y, opacity: o.material.opacity, isChild: o.parent === rig.group }; });
+  return res;
+}
+
+function bounds() {
+  const box = new THREE.Box3();
+  rig.group.traverse((o) => {
+    if (o.isMesh && o.visible && !(o.userData && o.userData.isOutline) && !(o.userData && o.userData.isBlobShadow)) {
+      let vis = true, p = o.parent; while (p) { if (!p.visible) vis = false; p = p.parent; }
+      if (vis) box.expandByObject(o);
+    }
+  });
+  return { min: box.min.toArray().map((v) => +v.toFixed(1)), max: box.max.toArray().map((v) => +v.toFixed(1)) };
+}
+
+// Character-only bounds (excludes the trident, FX and shadow) to verify body height / footprint.
+function heroBounds() {
+  const box = new THREE.Box3(), skip = new Set();
+  for (const n of ['weapon', 'tideFX', 'waveFX', 'boltFX']) { const o = rig.group.getObjectByName(n); if (o) o.traverse((c) => skip.add(c)); }
+  rig.group.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  rig.group.traverse((o) => {
+    if (!o.isMesh || skip.has(o) || (o.userData && (o.userData.isOutline || o.userData.isBlobShadow))) return;
+    let vis = true, p = o; while (p) { if (p.visible === false || skip.has(p)) vis = false; p = p.parent; }
+    if (!vis) return;
+    // Merged rigid meshes contain geometry in parent-local space (mesh identity transform) -> vertex loop.
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); box.expandByPoint(v); }
+  });
+  return { min: box.min.toArray().map((v) => +v.toFixed(1)), max: box.max.toArray().map((v) => +v.toFixed(1)) };
+}
+
+window.BP = { play, setView, render, debug, inspect, bounds, heroBounds, VIEWS, rig, scene, camera, renderer,
+  reset() { simTime = 0; }, get simTime() { return simTime; } };
+
+setView('hero');
+play({ state: 'idle' }, 90, 1 / 60);
+window.BP.ready = true;
+</script>
+</body>
+</html>

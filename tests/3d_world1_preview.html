@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>3D World 1 — PASAR REBUTAN preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html, body { margin: 0; padding: 0; background: #3a1a12; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #hud { position: fixed; left: 10px; bottom: 8px; font: 12px/1.3 monospace; color: #ffe2b0; opacity: .7; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="hud"></div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { buildStage1 } from '/src/three/world_stage1.js';
+    import { part, toonMat, G, blobShadow } from '/src/three/kit.js';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+    const scene = new THREE.Scene();
+    const stage = buildStage1(scene);
+    scene.fog = new THREE.Fog(stage.fog.color, stage.fog.near, stage.fog.far);
+    scene.background = new THREE.Color(stage.background);
+
+    // ---- simple 112-tall stylized dummy hero (back view toward camera, facing -Z)
+    function makeHero() {
+      const g = new THREE.Group();
+      const crimson = 0xb3261f, gold = 0xf0b23a, dark = 0x2b2230, skin = 0xd99a6a, ivory = 0xf2e2c0;
+      // blob shadow
+      g.add(blobShadow(40, 18, 0.4, 1.6));
+      // legs
+      g.add(part(G.capsule(8.5, 23, 4, 8), dark, { pos: [-11, 20, 0], outline: 1.14 }));
+      g.add(part(G.capsule(8.5, 23, 4, 8), dark, { pos: [11, 20, 0], outline: 1.14 }));
+      // feet
+      g.add(part(G.box(17, 9, 26), 0x3a2a24, { pos: [-11, 5, -3], outline: 1.14 }));
+      g.add(part(G.box(17, 9, 26), 0x3a2a24, { pos: [11, 5, -3], outline: 1.14 }));
+      // torso
+      g.add(part(G.capsule(17.5, 20, 5, 10), crimson, { pos: [0, 64, 0], outline: 1.07 }));
+      // belt
+      g.add(part(G.box(39, 8, 29), dark, { pos: [0, 46, 0], outline: 1.1 }));
+      g.add(part(G.box(10, 10, 5), gold, { pos: [0, 46, 15.5], outline: 1.2 }));
+      // back sash (diagonal gold band)
+      g.add(part(G.box(9, 56, 4), gold, { pos: [0, 66, 16.8], rot: [0, 0, 0.62], outline: 1.2 }));
+      // gold pauldrons
+      g.add(part(G.sphere(11.5, 9, 6), gold, { pos: [-24, 82, 0], scale: [1.15, 0.8, 1.05], outline: 1.12 }));
+      g.add(part(G.sphere(11.5, 9, 6), gold, { pos: [24, 82, 0], scale: [1.15, 0.8, 1.05], outline: 1.12 }));
+      // arms
+      g.add(part(G.capsule(6.6, 20, 4, 8), crimson, { pos: [-26, 64, 0], rot: [0, 0, 0.2], outline: 1.16 }));
+      g.add(part(G.capsule(6.6, 20, 4, 8), crimson, { pos: [26, 64, 0], rot: [0, 0, -0.2], outline: 1.16 }));
+      g.add(part(G.sphere(7, 8, 6), skin, { pos: [-29, 46, 0], outline: 1.16 }));
+      g.add(part(G.sphere(7, 8, 6), skin, { pos: [29, 46, 0], outline: 1.16 }));
+      // head
+      g.add(part(G.sphere(14, 12, 9), skin, { pos: [0, 98, 0], outline: 1.09 }));
+      // hair cap (back of head)
+      g.add(part(G.sphere(14.4, 12, 8), 0x241820, { pos: [0, 102, 4], scale: [1.02, 0.86, 1.0], outline: 1.09 }));
+      // red headband + fluttering tails behind
+      g.add(part(G.torus(11.5, 4.2, 6, 14), 0xc9342a, { pos: [0, 103, -7.5], rot: [Math.PI / 2 - 0.25, 0, 0], outline: 1.14 }));
+      g.add(part(G.box(6, 26, 3.5), 0xc9342a, { pos: [7, 89, 15.5], rot: [0.25, 0, 0.35], outline: 1.18 }));
+      g.add(part(G.box(6, 21, 3.5), 0xe8b23a, { pos: [-5, 92, 15.5], rot: [0.2, 0, -0.3], outline: 1.18 }));
+      // sword strapped on back
+      const sword = new THREE.Group();
+      sword.add(part(G.box(8, 80, 4), 0x2a1e22, { outline: 1.12 }));
+      sword.add(part(G.box(16, 6, 7), gold, { pos: [0, -40, 0], outline: 1.12 }));
+      sword.add(part(G.capsule(4, 16, 4, 7), 0x7a2a1e, { pos: [0, 48, 0], outline: 1.15 }));
+      sword.add(part(G.sphere(5, 7, 5), gold, { pos: [0, 60, 0], outline: 1.15 }));
+      sword.position.set(2, 68, 20);
+      sword.rotation.set(0.08, 0, 0.62);
+      g.add(sword);
+      return g;
+    }
+    const hero = makeHero();
+    hero.position.set(1100, 0, 980);
+    scene.add(hero);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 5, 9000);
+    const VIEWS = {
+      // required gameplay view
+      gameplay: { cam: [1100, 560, 1500], look: [1100, 70, 520], fov: 46 },
+      // required overview
+      overview: { cam: [1100, 760, 1900], look: [1100, 0, 650], fov: 55 },
+      // player near east side at (1700, 900)
+      east: { cam: [1700, 560, 1440], look: [1700, 70, 820], fov: 46 },
+      // extra debug views
+      west: { cam: [520, 560, 1440], look: [520, 70, 820], fov: 46 },
+      north: { cam: [1100, 480, 640], look: [1100, 150, 40], fov: 50 },
+      south: { cam: [1100, 600, 1880], look: [1100, 40, 1280], fov: 50 },
+    };
+    function setView(name) {
+      const v = VIEWS[name] || VIEWS.gameplay;
+      camera.fov = v.fov; camera.updateProjectionMatrix();
+      camera.position.set(v.cam[0], v.cam[1], v.cam[2]);
+      camera.lookAt(v.look[0], v.look[1], v.look[2]);
+      // place hero where the player is in that view
+      hero.position.set(name === 'east' ? 1700 : v.look[0], 0, name === 'east' ? 900 : 980);
+      hero.visible = name === 'gameplay' || name === 'east' || name === 'west';
+      if (name === 'west') hero.position.set(520, 0, 900);
+      currentView = name;
+    }
+
+    let currentView = 'gameplay';
+    let simTime = 0, running = true;
+    function renderAt(t) {
+      stage.update(0, t);
+      renderer.render(scene, camera);
+    }
+    setView('gameplay');
+    renderAt(0);
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (running) { simTime += dt; stage.update(dt, simTime); }
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+    });
+
+    function stats() {
+      stage.update(0.016, 0.5); // warm
+      const t0 = performance.now();
+      const N = 3000;
+      for (let i = 0; i < N; i++) stage.update(0.016, i * 0.016);
+      const updateMs = (performance.now() - t0) / N;
+      renderer.render(scene, camera);
+      const info = renderer.info;
+      const dbg = stage._debug || {};
+      return {
+        view: currentView,
+        calls: info.render.calls,
+        triangles: info.render.triangles,
+        points: info.render.points,
+        lines: info.render.lines,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        updateMs: +updateMs.toFixed(4),
+        debug: dbg,
+        api: {
+          keys: Object.keys(stage).filter((k) => !k.startsWith('_')),
+          groupIsObject3D: !!(stage.group && stage.group.isObject3D),
+          groupInScene: stage.group.parent === scene,
+          groupChildren: stage.group.children.length,
+          updateType: typeof stage.update,
+          disposeType: typeof stage.dispose,
+          fog: stage.fog,
+          background: stage.background,
+          lights: (() => { const l = {}; stage.group.traverse((o) => { if (o.isLight) l[o.type] = (l[o.type] || 0) + 1; }); return l; })(),
+        },
+      };
+    }
+    window.W1 = {
+      THREE, scene, camera, renderer, stage, hero,
+      setView, renderAt, stats,
+      pause: (b) => { running = !b; },
+      setTime: (t) => { simTime = t; stage.update(0, t); },
+      views: Object.keys(VIEWS),
+    };
+    document.getElementById('hud').textContent = 'W1 preview loaded';
+  </script>
+</body>
+</html>

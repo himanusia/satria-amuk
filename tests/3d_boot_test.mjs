@@ -1,0 +1,11 @@
+import { launch } from './browser.mjs';
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const b = await launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+p.on('console', m => { if (m.type() === 'error') console.log('[err]', m.text().slice(0, 300)); else if (m.type() === 'warning') console.log('[warn]', m.text().slice(0, 200)); });
+p.on('pageerror', e => console.log('[pageerror]', e.message.slice(0, 400), (e.stack || '').split('\n').slice(0, 3).join(' | ')));
+await p.goto('http://localhost:5184/', { waitUntil: 'load' });
+await p.waitForFunction(() => !!window.__satria, null, { timeout: 25000 }).catch(e => console.log('no satria', e.message.slice(0, 100)));
+await sleep(2500);
+console.log('title3?', await p.evaluate(() => !!window.__satria?.title3));
+await p.screenshot({ path: 'tests/out/live3d_title.png' });
+await b.close(); process.exit(0);
