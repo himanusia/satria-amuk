@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#120c0a" />
+    <meta name="description" content="SATRIA AMUK — game amuk musou 3D superhero Indonesia: 3 satria (Lodaya, Kenari, Baruna) menggempur horde Tikus Berdasi sampai bos akhir Sang Koruptor. Gratis, langsung main di browser." />
+    <meta property="og:title" content="SATRIA AMUK — Operasi Gebrak Koruptor" />
+    <meta property="og:description" content="Musou 3D superhero Indonesia. Tiga Satria. Satu Nusantara. Nol Toleransi." />
+    <meta property="og:image" content="https://satria-amuk.plupin.com/art/og.png" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://satria-amuk.plupin.com/art/og.png" />
+    <title>SATRIA AMUK — Operasi Gebrak Koruptor</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="alternate icon" type="image/png" href="./art/cover.png" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Menu / title animated backdrop -->
+      <canvas id="menu-canvas" aria-hidden="true"></canvas>
+      <div id="menu-shade" aria-hidden="true"></div>
+
+      <!-- ================= GAME LAYER ================= -->
+      <div id="game-layer" class="hidden">
+        <canvas id="game-canvas"></canvas>
+        <div id="hit-vignette" aria-hidden="true"></div>
+        <div id="lowhp-vignette" aria-hidden="true"></div>
+
+        <div id="hud" class="hidden">
+          <!-- top-left: hero status -->
+          <div class="hud-topleft">
+            <div class="hud-hero">
+              <div class="hud-portrait-wrap">
+                <img id="hud-portrait" alt="Potret satria" />
+                <span class="hud-hero-type" id="hud-hero-type">POWER</span>
+              </div>
+              <div class="hud-bars">
+                <div class="hud-name-row">
+                  <span id="hud-hero-name">LODAYA</span>
+                  <span id="hud-hero-alias">Macan Putih Pasundan</span>
+                </div>
+                <div class="bar hp-bar">
+                  <div class="bar-ghost" id="hp-ghost"></div>
+                  <div class="bar-fill" id="hp-fill"></div>
+                  <span class="bar-text" id="hp-text">620 / 620</span>
+                </div>
+                <div class="bar musou-bar" id="musou-bar">
+                  <div class="bar-fill" id="musou-fill"></div>
+                  <span class="bar-label" id="musou-label">NGAMUK</span>
+                </div>
+              </div>
+            </div>
+            <div id="buff-chips" class="buff-chips"></div>
+          </div>
+
+          <!-- top-center: objective + boss bar -->
+          <div class="hud-topcenter">
+            <div id="objective-panel" class="objective-panel">
+              <div class="obj-stage" id="hud-stage-label">MISI 01 · PASAR REBUTAN</div>
+              <div class="obj-row">
+                <span id="hud-objective-text">Gebrak Tikus Berdasi</span>
+                <b id="hud-objective-count">0/120</b>
+              </div>
+              <div class="bar obj-bar"><div class="bar-fill" id="objective-fill"></div></div>
+            </div>
+            <div id="boss-bar" class="boss-bar hidden">
+              <div class="boss-head">
+                <span class="boss-phase" id="boss-phase">FASE 1</span>
+                <b id="boss-name">PREMAN PASAR</b>
+                <span id="boss-title">Juragan Golok Kawasan</span>
+              </div>
+              <div class="boss-track">
+                <div class="bar-fill boss-delay" id="boss-hp-delay"></div>
+                <div class="bar-fill boss-fill" id="boss-hp-fill"></div>
+                <div class="boss-pips" id="boss-pips"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- top-right: meta + radar -->
+          <div class="hud-topright">
+            <div class="hud-meta">
+              <div class="meta-item"><span class="meta-label">WAKTU</span><b id="hud-timer">00:00</b></div>
+              <div class="meta-item"><span class="meta-label">SKOR</span><b id="hud-score">0</b></div>
+              <div class="meta-item coin"><span class="meta-label">DUIT RAKYAT</span><b id="hud-coins">0</b></div>
+            </div>
+            <div class="hud-corner-btns">
+              <button id="btn-mute-hud" class="icon-btn" aria-label="Toggle suara" title="Suara (M)">♪</button>
+              <button id="btn-pause" class="icon-btn" aria-label="Jeda" title="Jeda (Esc)">❚❚</button>
+            </div>
+            <div class="minimap-wrap">
+              <canvas id="minimap" width="300" height="200"></canvas>
+              <span class="minimap-label">RADAR OPERASI</span>
+            </div>
+          </div>
+
+          <!-- combo -->
+          <div id="combo-box" class="combo-box">
+            <div class="combo-rank" id="combo-rank">C</div>
+            <div class="combo-count"><span id="combo-num">0</span><span class="combo-word">HIT!</span></div>
+            <div class="combo-decay"><div id="combo-decay-fill"></div></div>
+            <div class="combo-callout" id="combo-callout"></div>
+          </div>
+
+          <!-- bottom-left: team -->
+          <div class="hud-bottomleft">
+            <div id="team-cards" class="team-cards"></div>
+          </div>
+
+          <!-- bottom-right: skills -->
+          <div class="hud-bottomright">
+            <div id="skill-bar" class="skill-bar">
+              <div class="skill" data-skill="heavy">
+                <span class="skill-key">K</span>
+                <span class="skill-name">BERAT</span>
+                <div class="skill-cd" id="cd-heavy"></div>
+              </div>
+              <div class="skill" data-skill="dash">
+                <span class="skill-key">SPASI</span>
+                <span class="skill-name">DASH</span>
+                <div class="skill-cd" id="cd-dash"></div>
+              </div>
+              <div class="skill ult" id="skill-ult" data-skill="ult">
+                <span class="skill-key">Q</span>
+                <span class="skill-name">NGAMUK</span>
+                <div class="skill-cd" id="cd-ult"></div>
+              </div>
+            </div>
+            <div class="skill-tip">J / Klik Kiri: Combo &nbsp;·&nbsp; K / Klik Kanan: Berat &nbsp;·&nbsp; 1–3: Ganti Satria</div>
+          </div>
+
+          <div id="toast-stack" class="toast-stack"></div>
+          <div id="boss-taunt" class="boss-taunt"><span id="boss-taunt-text"></span></div>
+          <div id="control-hint" class="control-hint">
+            <span><b>WASD</b> Jalan</span><span><b>J</b> Combo</span><span><b>K</b> Berat</span><span><b>SPASI</b> Dash</span><span><b>Q</b> Ngamuk</span><span><b>1–3</b> Ganti Satria</span>
+          </div>
+        </div>
+
+        <!-- cut-ins -->
+        <div id="ult-cutin" class="cutin ult-cutin" aria-hidden="true">
+          <div class="cutin-slash"></div>
+          <div class="cutin-content">
+            <div class="cutin-kicker">SERANGAN NGAMUK</div>
+            <div class="cutin-name" id="ult-name">LODAYA NGAMUK!</div>
+            <div class="cutin-quote" id="ult-quote"></div>
+          </div>
+        </div>
+        <div id="boss-cutin" class="cutin boss-cutin" aria-hidden="true">
+          <div class="cutin-slash"></div>
+          <div class="cutin-content">
+            <div class="cutin-kicker" id="boss-cutin-kicker">MUSUH BESAR MUNCUL</div>
+            <div class="cutin-name" id="boss-cutin-name">PREMAN PASAR</div>
+            <div class="cutin-quote" id="boss-cutin-title">Juragan Golok Kawasan</div>
+          </div>
+        </div>
+        <div id="stage-banner" class="stage-banner" aria-hidden="true">
+          <div class="sb-kicker" id="sb-kicker">MISI 01</div>
+          <div class="sb-name" id="sb-name">PASAR REBUTAN</div>
+          <div class="sb-sub" id="sb-sub">GEBRAK SEMUA!</div>
+        </div>
+      </div>
+
+      <!-- ================= SCREENS ================= -->
+
+      <!-- TITLE -->
+      <section id="screen-title" class="screen active">
+        <div class="title-topbar">
+          <div class="brand-chip"><span class="brand-dot"></span> JAGAT SATRIA <i>presents</i></div>
+          <div class="top-actions">
+            <span class="chips-note">MUSOU ACTION · 100% KARYA RAKYAT</span>
+            <button id="btn-mute-title" class="icon-btn" aria-label="Toggle suara" title="Suara (M)">♪ ON</button>
+          </div>
+        </div>
+
+        <div class="title-content">
+          <div class="title-kicker"><span>★</span> GAME AMUK ANTI-KORUPSI <span>★</span></div>
+          <h1 class="logo" aria-label="Satria Amuk">
+            <span class="logo-satria" data-text="SATRIA">SATRIA</span>
+            <span class="logo-amuk" data-text="AMUK">AMUK<span class="logo-bang">!</span></span>
+          </h1>
+          <div class="logo-sub"><span class="ls-op">OPERASI</span><b>GEBRAK KORUPTOR</b></div>
+          <p class="title-tagline" id="title-tagline">Tiga Satria. Satu Nusantara. Nol Toleransi.</p>
+
+          <nav class="title-menu" aria-label="Menu utama">
+            <button id="btn-start" class="btn btn-primary btn-hero">
+              <span class="btn-kicker">MISI BARU</span>
+              <span class="btn-label">MULAI OPERASI</span>
+              <span class="btn-arrow">▶</span>
+            </button>
+            <button id="btn-bossrush" class="btn btn-secondary">
+              <span class="btn-label">LANGSUNG BOSS</span>
+              <span class="btn-sub">Satu lawan satu sama Sang Koruptor</span>
+            </button>
+            <div class="title-menu-row">
+              <button id="btn-howto" class="btn btn-ghost">CARA BERMAIN</button>
+              <button id="btn-credits" class="btn btn-ghost">KREDIT</button>
+            </div>
+          </nav>
+        </div>
+
+        <div class="title-roster" aria-hidden="true">
+          <div class="roster-item" style="--c: #e23b2e"><b>LODAYA</b><span>Macan Putih Pasundan</span><i>POWER</i></div>
+          <div class="roster-item" style="--c: #f0b429"><b>KENARI</b><span>Dewi Panah Surya</span><i>SPEED</i></div>
+          <div class="roster-item" style="--c: #27b6d9"><b>BARUNA</b><span>Penguasa Samudra</span><i>TECHNIQUE</i></div>
+        </div>
+
+        <footer class="title-footer">
+          <span class="footer-stamp">ANTI KKN · PRO RAKYAT</span>
+          <span class="footer-copy">Gebrak dengan hati. Lawan dengan gorengan.</span>
+          <span class="footer-ver">v1.0 · EDISI 3 JAM</span>
+        </footer>
+      </section>
+
+      <!-- STORY / INTRO COMIC -->
+      <section id="screen-story" class="screen story-screen">
+        <div class="story-frame">
+          <div class="comic-panel" id="story-panel">
+            <div class="panel-art" id="story-art">
+              <div class="panel-burst"></div>
+              <div class="panel-stamp" id="story-stamp">NUSANTARA 2099</div>
+              <div class="panel-num" id="story-num">01</div>
+              <div class="panel-speedlines"></div>
+            </div>
+            <div class="panel-copy">
+              <div class="panel-kicker" id="story-kicker">NUSANTARA, 2099</div>
+              <h2 id="story-title">Judul Panel</h2>
+              <p id="story-text">Isi panel.</p>
+              <div class="panel-quote" id="story-quote"></div>
+            </div>
+          </div>
+          <div class="story-controls">
+            <div class="story-dots" id="story-dots"></div>
+            <div class="story-buttons">
+              <button id="btn-story-skip" class="btn btn-ghost">LEWATI ⏭</button>
+              <button id="btn-story-prev" class="btn btn-ghost">◀</button>
+              <button id="btn-story-next" class="btn btn-primary">LANJUT ▶</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HERO SELECT -->
+      <section id="screen-select" class="screen select-screen">
+        <header class="screen-head">
+          <div>
+            <div class="kicker">PILIH SATRIAMU</div>
+            <h2>SIAPA YANG MAU GEBRAK HARI INI?</h2>
+          </div>
+          <p class="head-note">Semua satria bisa diganti kapan saja di tengah pertempuran. <span class="keycap">1</span><span class="keycap">2</span><span class="keycap">3</span></p>
+        </header>
+        <div id="hero-cards" class="hero-cards"></div>
+        <footer class="select-footer">
+          <button id="btn-select-back" class="btn btn-ghost">◀ KEMBALI</button>
+          <div class="select-hint">Ganti satria saat terdesak untuk efek kejut & menyelamatkan teman yang tumbang!</div>
+          <button id="btn-deploy" class="btn btn-primary btn-hero">
+            <span class="btn-label">GASKEUN! MULAI MISI 1</span>
+            <span class="btn-arrow">▶</span>
+          </button>
+        </footer>
+      </section>
+
+      <!-- MISSION BRIEF -->
+      <section id="screen-brief" class="screen brief-screen">
+        <div class="brief-card">
+          <div class="brief-stripe"></div>
+          <div class="brief-top">
+            <div class="brief-no" id="brief-no">MISI 01</div>
+            <div class="brief-loc"><span id="brief-location">Lokasi</span> · <span id="brief-time">Waktu</span></div>
+          </div>
+          <h2 id="brief-name">PASAR REBUTAN</h2>
+          <p class="brief-text" id="brief-text"></p>
+          <div class="brief-grid">
+            <div class="brief-box">
+              <h4>OBJEKTIF</h4>
+              <p id="brief-objective"></p>
+            </div>
+            <div class="brief-box">
+              <h4>TIPS LAPANGAN</h4>
+              <ul id="brief-tips"></ul>
+            </div>
+          </div>
+          <div class="brief-actions">
+            <button id="btn-brief-back" class="btn btn-ghost">◀ BATAL</button>
+            <button id="btn-mission-go" class="btn btn-primary btn-hero">
+              <span class="btn-label">GEBRAK!</span>
+              <span class="btn-arrow">▶</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- UPGRADE -->
+      <section id="screen-upgrade" class="screen upgrade-screen">
+        <header class="screen-head center">
+          <div class="kicker" id="upgrade-kicker">MISI SELESAI</div>
+          <h2>PILIH BERKAH NUSANTARA</h2>
+          <p class="head-note">Rakyat berterima kasih. Pilih satu kekuatan sebelum misi berikutnya.</p>
+        </header>
+        <div id="upgrade-cards" class="upgrade-cards"></div>
+      </section>
+
+      <!-- END / RESULTS -->
+      <section id="screen-end" class="screen end-screen">
+        <div class="end-card">
+          <div class="end-kicker" id="end-kicker">HASIL OPERASI</div>
+          <h2 id="end-title">KORUPTOR TUMBANG!</h2>
+          <p class="end-subtitle" id="end-subtitle"></p>
+          <div class="end-body">
+            <div class="end-rank" id="end-rank">
+              <span class="rank-letter" id="end-rank-letter">S</span>
+              <span class="rank-label" id="end-rank-label">SATRIA SEJATI</span>
+              <span class="rank-quote" id="end-rank-quote"></span>
+            </div>
+            <div class="end-stats" id="end-stats"></div>
+          </div>
+          <div class="end-epilogue" id="end-epilogue"></div>
+          <div class="end-actions">
+            <button id="btn-end-menu" class="btn btn-ghost">MENU UTAMA</button>
+            <button id="btn-end-next" class="btn btn-primary btn-hero">
+              <span class="btn-label">LANJUTKAN</span>
+              <span class="btn-arrow">▶</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- HOW TO PLAY MODAL -->
+      <section id="screen-howto" class="screen modal">
+        <div class="modal-card howto-card">
+          <button class="modal-close" data-close="howto" aria-label="Tutup">✕</button>
+          <div class="kicker">BUKU PANDUAN</div>
+          <h2>CARA GEBRAK</h2>
+          <div class="howto-layout">
+            <div class="howto-controls">
+              <div class="control-row"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><b>Jalan</b><i>atau tombol panah</i></div>
+              <div class="control-row"><span class="keys"><kbd>J</kbd><i>/</i><kbd>Klik Kiri</kbd></span><b>Combo Ringan</b><i>tekan beruntun sampai 4 langkah</i></div>
+              <div class="control-row"><span class="keys"><kbd>K</kbd><i>/</i><kbd>Klik Kanan</kbd></span><b>Jurus Berat</b><i>tembus tameng & cooldown singkat</i></div>
+              <div class="control-row"><span class="keys"><kbd>SPASI</kbd></span><b>Dash</b><i>kebal sesaat — tembus serangan musuh</i></div>
+              <div class="control-row"><span class="keys"><kbd>Q</kbd></span><b>Ngamuk</b><i>ultimate saat gauge emas penuh</i></div>
+              <div class="control-row"><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><b>Ganti Satria</b><i>ledakan kejut + penyelamat saat terdesak</i></div>
+              <div class="control-row"><span class="keys"><kbd>ESC</kbd><kbd>P</kbd></span><b>Jeda</b><i>atau <kbd>M</kbd> untuk bisu</i></div>
+            </div>
+            <div class="howto-tips">
+              <h4>RAHASIA GEBRAKAN</h4>
+              <ul>
+                <li><b>Oknum Perisai</b> menahan combo ringan dari depan. Hajar pakai jurus berat, serang dari belakang, atau Ngamuk!</li>
+                <li><b>Dash</b> punya kebal sesaat. Tembus lingkaran merah dengan berani.</li>
+                <li>Ganti satria di tengah combo untuk meledakkan area sekitar dan mengisi gauge satria lain.</li>
+                <li>Kalau satu satria tumbang, dia diganti otomatis selama masih ada rekan yang berdiri.</li>
+                <li>Serangan combo yang panjang menaikkan peringkat dari C sampai SSS. Jangan sampai kena pukul!</li>
+                <li>Peti, drum, dan barang bukti bisa dihancurkan untuk bonus Duit Rakyat dan Es Teh.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="modal-actions"><button class="btn btn-primary" data-close="howto">SIAP, GAS!</button></div>
+        </div>
+      </section>
+
+      <!-- CREDITS MODAL -->
+      <section id="screen-credits" class="screen modal">
+        <div class="modal-card credits-card">
+          <button class="modal-close" data-close="credits" aria-label="Tutup">✕</button>
+          <div class="kicker">KREDIT</div>
+          <h2>SATRIA AMUK</h2>
+          <p class="credits-sub">Operasi Gebrak Koruptor</p>
+          <div class="credits-lines" id="credits-lines"></div>
+          <p class="credits-disclaimer" id="credits-disclaimer"></p>
+          <div class="modal-actions"><button class="btn btn-primary" data-close="credits">MANTAP!</button></div>
+        </div>
+      </section>
+
+      <!-- PAUSE MODAL -->
+      <section id="screen-pause" class="screen modal pause-screen">
+        <div class="modal-card pause-card">
+          <div class="kicker">OPERASI DIJEDA</div>
+          <h2>JEDA DULU, BRO</h2>
+          <p class="pause-sub">Es teh dulu, lalu lanjut gebrak.</p>
+          <div class="pause-stats" id="pause-stats"></div>
+          <div class="pause-actions">
+            <button id="btn-resume" class="btn btn-primary btn-hero"><span class="btn-label">LANJUT GEBRAK</span><span class="btn-arrow">▶</span></button>
+            <button id="btn-pause-restart" class="btn btn-secondary">ULANGI MISI</button>
+            <div class="pause-row">
+              <button id="btn-pause-howto" class="btn btn-ghost">CARA BERMAIN</button>
+              <button id="btn-pause-quit" class="btn btn-ghost">KELUAR KE MENU</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="fade-overlay" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="/src/main3d.js"></script>
+  </body>
+</html>
