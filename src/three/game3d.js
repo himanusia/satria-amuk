@@ -2,6 +2,7 @@
 // the entire presentation layer with Three.js: 3D world, character rigs, FX, camera.
 import * as THREE from 'three';
 import { Game } from '../game.js';
+import { audio } from '../audio.js';
 import { HEROES, FIELD, STAGE_W, STAGE_H } from '../data.js';
 import { clamp, lerp, damp, easeInOut } from './kit.js';
 import { createHero3D } from './models_heroes.js';
@@ -212,6 +213,39 @@ export class Game3D extends Game {
     return e;
   }
 
+  // ---------------- Basara-style feel hooks ----------------
+  kickFov(deg) { if (this.cam3) this.cam3.kick = Math.max(this.cam3.kick || 0, deg); }
+
+  tryDash(mv) {
+    const ok = super.tryDash(mv);
+    if (ok) {
+      this.kickFov(2.6); this.addShake(2.2); this.punchZoom(0.012);
+      if (this.particles3) {
+        const p = this.player, c = HEROES[this.activeId].glow;
+        this.particles3.burst(p.x, 26, p.y, { type: 'smoke', count: 5, colors: [0xd9c2a0, 0xb7a184, 0x9d8a70], speed: 170, size: 26, life: 0.4, gravity: -10, up: 30, spread: 0.9 });
+        this.particles3.burst(p.x, 54, p.y, { type: 'spark', count: 7, colors: [cnum(c, 0xffd24a), 0xffffff], speed: 260, size: 4.5, life: 0.24, gravity: 0, up: 30, spread: 0.8 });
+      }
+    }
+    return ok;
+  }
+
+  startAttack(kind, source, mv) {
+    const ok = super.startAttack(kind, source, mv);
+    if (ok && kind === 'heavy') {
+      this.kickFov(3.4); this.addShake(4);
+      const p = this.player, c = HEROES[this.activeId].glow;
+      if (this.combatFx3) this.combatFx3.ring({ x: p.x, z: p.y, r: 18, maxR: 82, color: cnum(c, 0xffd24a), width: 7, life: 0.28, y: 4 });
+      if (this.particles3) this.particles3.burst(p.x, 40, p.y, { type: 'spark', count: 8, colors: [cnum(c, 0xffd24a), 0xffffff], speed: 280, size: 4.8, life: 0.26, gravity: 60, up: 60, spread: 0.9 });
+    }
+    return ok;
+  }
+
+  performSwitch(nextId, forced = false) {
+    const prev = this.activeId;
+    super.performSwitch(nextId, forced);
+    if (this.activeId !== prev) this.kickFov(4.6);
+  }
+
   spawnBoss(kind) {
     // Underlings scatter in a puff of ink smoke so boss duels stay readable in 3D.
     for (const e of this.enemies) {
@@ -239,6 +273,12 @@ export class Game3D extends Game {
   triggerPhase2(e) {
     super.triggerPhase2(e);
     this.attachBossRig(e);
+    this.kickFov(6.5);
+  }
+
+  killBoss(e) {
+    super.killBoss(e);
+    this.kickFov(7.5);
   }
 
   // ---------------- FX adapters ----------------
@@ -275,9 +315,11 @@ export class Game3D extends Game {
         });
         break;
       case 'ring':
+        if ((fx.maxR || 0) >= 260) this.kickFov(2.6);
         this.combatFx3.ring({ x: fx.x, z: fx.y, r: fx.r, maxR: fx.maxR, color: col, width: fx.width || 8, life: fx.life || 0.34, y: 5 });
         break;
       case 'flash':
+        if ((fx.r || 0) >= 180) this.kickFov(3.2);
         this.combatFx3.flash({ x: fx.x, y: 70, z: fx.y + 24, r: fx.r || 90, color: col, life: fx.life || 0.22 });
         break;
       case 'puff':
@@ -293,18 +335,26 @@ export class Game3D extends Game {
         this.combatFx3.flash({ x: fx.x, y: 62, z: fx.y + 24, r: 46, color: col, life: 0.18 });
         break;
       case 'ghost':
+        if (this.particles3) {
+          this.particles3.burst(fx.x, 56, fx.y, { type: 'ember', count: 2, colors: [col, 0xffffff], speed: 40, size: 5.5, life: 0.26, gravity: 0, up: 34, spread: 0.5 });
+        }
+        break;
       case 'ghostBoss':
         break;
       case 'tiger':
+        this.kickFov(5.2);
         if (this.ultFx3) this.ultFx3.tiger({ x: fx.x, z: fx.y, angle: yawOf(fx.angle || 0), life: fx.life || 1.0, scale: fx.scale || 1 });
         break;
       case 'phoenix':
+        this.kickFov(4.6);
         if (this.ultFx3) this.ultFx3.phoenix({ x: fx.x, z: fx.y, angle: yawOf(fx.angle || 0), life: fx.life || 1.05 });
         break;
       case 'tsunami':
+        this.kickFov(4.8);
         if (this.ultFx3) this.ultFx3.tsunami({ x: fx.x, z: fx.y, angle: yawOf(fx.angle || 0), len: fx.len, width: fx.width, life: fx.life || 0.8, reverse: false });
         break;
       case 'lightning':
+        this.kickFov(3.4);
         if (this.ultFx3) this.ultFx3.lightning({ x: fx.x, z: fx.y, life: fx.life || 0.42, delay: fx.delay || 0, seed: fx.seed || 1, color: col });
         break;
       case 'arrowRain':
@@ -329,8 +379,8 @@ export class Game3D extends Game {
 
   spawnHitSparks(x, y, color, count = 6, crit = false) {
     if (!this.particles3) return;
-    this.particles3.burst(x, 62, y, { type: 'spark', count: crit ? count + 5 : count + 2, colors: [cnum(color, 0xffd24a), 0xffffff, cnum(color, 0xffd24a)], speed: crit ? 560 : 420, size: crit ? 5.4 : 4.2, life: 0.26, gravity: 540, up: 160, spread: 1 });
-    if (crit && this.combatFx3) this.combatFx3.flash({ x, y: 74, z: y + 18, r: 62, color: 0xffe27a, life: 0.16 });
+    this.particles3.burst(x, 62, y, { type: 'spark', count: crit ? count + 5 : count + 2, colors: [cnum(color, 0xffd24a), 0xffffff, cnum(color, 0xffd24a)], speed: crit ? 560 : 430, size: crit ? 5.6 : 4.4, life: 0.26, gravity: 540, up: 160, spread: 1 });
+    if (this.combatFx3) this.combatFx3.flash({ x, y: crit ? 74 : 58, z: y + 18, r: crit ? 64 : 34, color: crit ? 0xffe27a : cnum(color, 0xffd24a), life: crit ? 0.16 : 0.09 });
   }
 
   spawnBurst(x, y, count, colors, opts = {}) {
@@ -382,11 +432,29 @@ export class Game3D extends Game {
     this.update3D(this._dt3);
   }
 
+  killEnemy(e, meta) {
+    super.killEnemy(e, meta);
+    this.addShake(2.4);
+    if (this.combatFx3 && Math.random() < 0.45) this.combatFx3.flash({ x: e.x, y: 58, z: e.y + 16, r: 36, color: 0xffe27a, life: 0.1 });
+    // multi-kill slow-mo (Basara-style "boncos" beat)
+    const win = 0.44;
+    if (this.time - (this._killWinT ?? -9) > win) { this._killWinT = this.time; this._killN = 0; }
+    this._killN = (this._killN || 0) + 1;
+    if (this._killN >= 3) {
+      this._killWinT = -9; this._killN = 0;
+      this.triggerSlowmo(0.22, 0.34); this.punchZoom(0.03); this.addShake(7); this.flash = Math.max(this.flash, 0.22);
+      if (this.combatFx3) this.combatFx3.ring({ x: this.player.x, z: this.player.y, r: 40, maxR: 270, color: 0xffd24a, width: 10, life: 0.32, y: 5 });
+      try { audio.sfx('rankUp', { volume: 0.5 }); audio.sfx('gong', { volume: 0.26 }); } catch (e) { /* ignore */ }
+      if (this.hooks.onKillStreak) this.hooks.onKillStreak({ combo: this.combo });
+    }
+  }
+
   update3D(dt) {
-    // fx managers
-    try { if (this.particles3) this.particles3.update(dt, this.time); } catch (e) { if (!this._warnP) { this._warnP = true; console.warn('particles', e); } }
-    try { if (this.combatFx3) this.combatFx3.update(dt, this.time); } catch (e) { if (!this._warnC) { this._warnC = true; console.warn('combatFx', e); } }
-    try { if (this.ultFx3) this.ultFx3.update(dt, this.time); } catch (e) { if (!this._warnU) { this._warnU = true; console.warn('ultFx', e); } }
+    // fx managers — freeze-frame during hitstop for crunchy Basara impacts
+    const fxDt = this.hitstop > 0 ? dt * 0.1 : dt;
+    try { if (this.particles3) this.particles3.update(fxDt, this.time); } catch (e) { if (!this._warnP) { this._warnP = true; console.warn('particles', e); } }
+    try { if (this.combatFx3) this.combatFx3.update(fxDt, this.time); } catch (e) { if (!this._warnC) { this._warnC = true; console.warn('combatFx', e); } }
+    try { if (this.ultFx3) this.ultFx3.update(fxDt, this.time); } catch (e) { if (!this._warnU) { this._warnU = true; console.warn('ultFx', e); } }
     if (this.overlay3) this.overlay3.update(dt);
     if (this.world3) this.world3.update(dt, this.time);
 
@@ -426,10 +494,21 @@ export class Game3D extends Game {
       lookX += (boss.x - p.x) * k;
       lookZ += (boss.y - p.y) * k - (boss.kind === 'raksasa' ? 28 : 0);
     }
-    const desX = p.x + lookAheadX * 0.45, desY = 486, desZ = p.y + 438;
-    const k1 = 1 - Math.exp(-dt * 4.6), k2 = 1 - Math.exp(-dt * 5.6);
+    let desX = p.x + lookAheadX * 0.45, desY = 486, desZ = p.y + 438;
+    let lookY = 82 + (boss && boss.kind === 'raksasa' ? 42 : 0);
+    let k1 = 1 - Math.exp(-dt * 4.6), k2 = 1 - Math.exp(-dt * 5.6);
+    // cinematic adjustments: ultimate push-in, boss phase-2 reveal, victory/defeat framing
+    if (p.ult) {
+      desY = 432; desZ = p.y + 376; lookZ -= 26; k1 = 1 - Math.exp(-dt * 7.5);
+    } else if (this.state === 'finishing') {
+      desY = 398; desZ = p.y + 342; lookZ = p.y - 30; lookX = p.x; lookY = 92; k1 = 1 - Math.exp(-dt * 2.6); k2 = 1 - Math.exp(-dt * 3.2);
+    } else if (this.state === 'defeat') {
+      desY = 540; desZ = p.y + 520; lookY = 96; k1 = 1 - Math.exp(-dt * 1.8);
+    } else if (boss && boss.state === 'phase') {
+      lookX = lerp(p.x, boss.x, 0.65); lookZ = lerp(p.y - 90, boss.y, 0.65); lookY = 150; desY = 540; desZ = p.y + 530; desX = lerp(p.x, boss.x, 0.35); k1 = 1 - Math.exp(-dt * 4.0); k2 = 1 - Math.exp(-dt * 4.6);
+    }
     c.x = lerp(c.x, desX, k1); c.y = lerp(c.y, desY, k1); c.z = lerp(c.z, desZ, k1);
-    c.lx = lerp(c.lx, lookX, k2); c.ly = lerp(c.ly, 82 + (boss && boss.kind === 'raksasa' ? 42 : 0), k1 * 0.85); c.lz = lerp(c.lz, lookZ, k2);
+    c.lx = lerp(c.lx, lookX, k2); c.ly = lerp(c.ly, lookY, k1 * 0.85); c.lz = lerp(c.lz, lookZ, k2);
 
     const sh = this.cam.shake || 0;
     const sx = sh ? (Math.sin(this.time * 97 + 1.3) * sh + Math.sin(this.time * 61) * sh * 0.4) * 2.0 : 0;
@@ -437,8 +516,10 @@ export class Game3D extends Game {
     const sz = sh ? Math.sin(this.time * 71 + 0.6) * sh * 1.3 : 0;
     this.camera.position.set(c.x + sx, c.y + sy, c.z + sz);
     this.camera.lookAt(c.lx + sx * 0.4, c.ly + sy * 0.4, c.lz);
+    if (sh > 0.1) this.camera.rotation.z += -sx * 0.0009;
     const zoom = 1 + (this.cam.punch || 0);
-    const fov = 47 * zoom;
+    c.kick = damp(c.kick || 0, 0, 7.5, dt);
+    const fov = 47 * zoom + (c.kick || 0);
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
 
@@ -480,14 +561,17 @@ export class Game3D extends Game {
         g.position.set(e.x, 0, e.y);
         g.rotation.y = Math.atan2(e.facingX || 0, e.facingY || -1);
         g.visible = !e.hidden;
-        if (e.hitFlash > 0.5) g.position.x += Math.sin(t * 80) * 2;
+        const bhf = clamp(e.hitFlash || 0, 0, 1);
+        if (bhf > 0.35) g.position.x += Math.sin(t * 90) * 3.2 * bhf;
+        g.scale.setScalar(1 + 0.03 * bhf);
         try { e.rig.update(e, t, dtR); } catch (err) { if (!this._warnB) { this._warnB = true; console.warn('boss update', err); } }
       } else if (e.rig) {
         const g = e.rig.group;
         g.position.set(e.x, e.launched ? (e.z || 0) : 0, e.y);
         g.rotation.y = Math.atan2(e.facingX || 0, e.facingY || 1);
         const sc = e.spawnT > 0 ? 0.82 + 0.18 * (1 - clamp(e.spawnT / 0.55, 0, 1)) : 1;
-        g.scale.setScalar(sc);
+        const hf = clamp(e.hitFlash || 0, 0, 1);
+        g.scale.set(sc * (1 + 0.13 * hf), sc * (1 - 0.11 * hf), sc * (1 + 0.13 * hf));
         g.visible = true;
         try { e.rig.update(e, t, dtR); } catch (err) { if (!this._warnG) { this._warnG = true; console.warn('grunt update', err); } }
       }

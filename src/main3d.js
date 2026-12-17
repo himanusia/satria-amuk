@@ -671,6 +671,7 @@ function makeHooks() {
       setTimeout(() => showStageBanner(final ? 'OPERASI SELESAI' : 'BOSS TUMBANG', name, sub, 2000), 120);
     },
     onComboTier({ rank, text }) { showComboCallout(text); },
+    onKillStreak({ combo }) { showComboCallout(`BONCOS ${combo}!`); },
     onKillQuip({ x, y }) {
       const list = (CALLOUTS.killQuips || ['BONCOS!']).filter((q) => q !== app.lastQuip);
       const q = pick(list);
@@ -805,6 +806,8 @@ function updateHud(dt) {
   const hv = $('hit-vignette');
   const cur = parseFloat(hv.style.opacity || '0');
   if (cur > 0.01) hv.style.opacity = Math.max(0, cur - dt * 3.2).toFixed(2);
+  const ff = $('fx-flash');
+  if (ff) { const fo = (Math.min(1, Math.max(0, game.flash || 0)) * 0.72).toFixed(2); if (ff.__o !== fo) { ff.__o = fo; ff.style.opacity = fo; } }
 
   // objective / boss bar
   const boss = game.boss;

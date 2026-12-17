@@ -402,7 +402,10 @@ export class Game {
   triggerSlowmo(duration, scale = 0.3) {
     if (duration >= this.slowmo) { this.slowmo = duration; this.slowmoScale = scale; }
   }
-  triggerHitstop(seconds) { this.hitstop = Math.max(this.hitstop, seconds); }
+  triggerHitstop(seconds) {
+    const q = Math.round(Math.max(0, seconds) * 60) / 60; // 60 Hz frame-quantized freeze frames
+    this.hitstop = Math.max(this.hitstop, q);
+  }
 
   // ============================== GRID ==============================
   rebuildGrid() {
@@ -978,6 +981,7 @@ export class Game {
       hitstop: tick.hitstop || 0.045, sfx: tick.fx === 'final' ? 'ultHit' : 'hitHeavy', fx: tick.fx, musou: 0, isUlt: true,
     };
     const targets = tick.type === 'circle' ? this.targetsCircle(p.x, p.y, tick.r) : this.targetsLine(p.x, p.y, facing, tick.len, tick.width);
+    if (this.ultFx) this.ultFx.targets = targets.length;
     for (const e of targets) {
       let ang, dx, dy;
       if (tick.type === 'line') { ang = facing; dx = Math.cos(ang); dy = Math.sin(ang); }
@@ -1253,7 +1257,10 @@ export class Game {
     }
     if (crit) this.addFx({ type: 'flash', x: e.x, y: e.y - (e.isBoss ? 70 : 38), r: e.isBoss ? 96 : 54, t: 0, life: 0.18, color: '#ffe27a' });
     audio.sfx(crit ? 'crit' : (hit.sfx || 'hit1'), { volume: clamp(0.3 + dmg / 280, 0.28, 0.82), pitch: rand(0.93, 1.08) });
-    this.triggerHitstop(Math.min(hit.hitstop || 0.028, 0.085));
+    // tiered hitstop: light 0.025-0.033 / heavy 0.06-0.075 / finisher 0.09-0.11; crit +0.017; crowd +0.008
+    const crowd = meta.crowd || 0;
+    const hsTier = Math.min(0.12, (hit.hitstop || 0.025) + (crit ? 0.017 : 0) + (isHeavy ? 0.012 : 0) + (crowd > 2 ? 0.008 : 0));
+    this.triggerHitstop(hsTier);
     this.addShake(Math.min(9, 1.4 + dmg * 0.024));
     if (dmg > 70) this.punchZoom(0.01);
     this.spawnHitSparks(e.x + rand(-10, 10), e.y - (e.isBoss ? 70 : 38), crit ? '#ffe27a' : (meta.color || '#ffd24a'), crit ? 11 : (isHeavy ? 7 : 5), crit);
@@ -1292,7 +1299,7 @@ export class Game {
     let dx = meta.dirX, dy = meta.dirY;
     if (dx === undefined || dy === undefined) { const a = meta.angle || 0; dx = Math.cos(a); dy = Math.sin(a); }
     if (hit.launch && hit.launch > 0) {
-      e.launched = true; e.state = 'launched'; e.z = Math.max(4, e.z || 0); e.vz = hit.launch;
+      e.launched = true; e.state = 'launched'; e.z = Math.max(4, e.z || 0); e.vz = hit.launch * 1.22;
       const kbm = Math.max(hit.knock || 300, 280);
       e.kbx = dx * kbm; e.kby = dy * kbm; e.tumble = 0; e.tumbleDir = Math.random() < 0.5 ? -1 : 1;
       e.anim = 'hit'; e.animT = 0;
@@ -1937,8 +1944,10 @@ export class Game {
         if (e.z <= 0 && e.vz < 0) {
           e.z = 0; e.vz = 0; e.launched = false; e.tumble = 0;
           e.state = 'hit'; e.stateT = 0.28; e.anim = 'hit'; e.animT = 0;
-          this.spawnDust(e.x, e.y, 2);
-          audio.sfx('hit2', { volume: 0.22, pitch: 0.8 });
+          this.spawnDust(e.x, e.y, 5);
+          this.addFx({ type: 'ring', x: e.x, y: e.y, r: 8, maxR: 54, t: 0, life: 0.22, color: '#e9d8b8', width: 4 });
+          if (Math.hypot(e.x - p.x, e.y - p.y) < 280) this.addShake(1.8);
+          audio.sfx('hit2', { volume: 0.3, pitch: 0.72 });
         }
         continue;
       }
@@ -1980,7 +1989,11 @@ export class Game {
         } else {
           e.slotAngle += e.orbitDir * (e.kind === 'perisai' ? 0.07 : 0.12) * dt;
           const wantR = e.kind === 'perisai' ? (112 + (e.slotDist - 122) * 0.4) : (e.slotDist + 18);
-          const tx = p.x + Math.cos(e.slotAngle) * wantR, ty = p.y + Math.sin(e.slotAngle) * wantR * 0.88;
+          // Keep the camera-side (south, +y) corridor mostly clear: grunts flank and fight from the sides/north.
+          const sideX = Math.cos(e.slotAngle) >= 0 ? 1 : -1;
+          const ky = clamp(Math.sin(e.slotAngle), -0.42, 0.3);
+          const kx = sideX * Math.sqrt(Math.max(0.05, 1 - ky * ky));
+          const tx = p.x + kx * wantR, ty = p.y + ky * wantR * 0.82;
           const ddx = tx - e.x, ddy = ty - e.y, dd = Math.hypot(ddx, ddy) || 1;
           const sp = Math.min(e.speed, dd * 4.2);
           if (dd > 4) { e.x += (ddx / dd) * sp * dt; e.y += (ddy / dd) * sp * dt; }
