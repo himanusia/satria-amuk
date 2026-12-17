@@ -91,7 +91,7 @@ try {
       window.__taipan.setState(state);
       window.__taipan.settle(settle);
     }, it);
-    await sleep(90);
+    await sleep(320); // let HUD badge/caption transitions finish before capture
     const file = path.join(OUT, `3d_taipan_${it.name}.png`);
     await page.screenshot({ path: file });
     diagnostics[it.name] = await page.evaluate(() => window.__taipan.debug());

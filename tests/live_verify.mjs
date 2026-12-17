@@ -1,0 +1,20 @@
+import { launch } from './browser.mjs';
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const b = await launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const errs = [];
+p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+p.on('pageerror', e => errs.push(e.message));
+await p.goto('https://satria-amuk.plupin.com/?v=' + Date.now(), { waitUntil: 'load', timeout: 60000 });
+await p.waitForFunction(() => !!window.__satria, null, { timeout: 30000 });
+await sleep(2500);
+const title = await p.evaluate(() => ({ title3: !!window.__satria.title3, heroes: Object.keys(window.__satria.title3?.heroes || {}), webgl: !!window.__satria.title3?.renderer?.getContext() }));
+await p.screenshot({ path: 'tests/out/live_final_title.png' });
+await p.click('#btn-start'); await sleep(500); await p.click('#btn-story-skip'); await sleep(800);
+await p.click('.hero-card[data-hero="kenari"]'); await sleep(300); await p.click('#btn-deploy'); await sleep(800); await p.click('#btn-mission-go'); await sleep(2600);
+await p.keyboard.down('KeyW'); await sleep(900); await p.keyboard.up('KeyW');
+for (let i = 0; i < 4; i++) { await p.keyboard.press('KeyJ'); await sleep(140); }
+await p.keyboard.press('KeyK'); await sleep(500);
+await p.screenshot({ path: 'tests/out/live_final_gameplay.png' });
+const state = await p.evaluate(() => { const g = window.__satria.game; return { screen: window.__satria.app.screen, gs: g.state, stage: g.stageId, hero: g.activeId, kills: g.stats.kills, hasRenderer: !!g.renderer3, calls: g._perf.calls, tris: g._perf.tris, q: window.__satria.app.lastResult || null }; });
+console.log(JSON.stringify({ title, state, errors: errs.slice(0, 5) }, null, 1));
+await b.close(); process.exit(errs.length ? 1 : 0);
