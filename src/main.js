@@ -1050,6 +1050,7 @@ function wireEvents() {
       withFade(() => {
         if (app.stageStartStats) game.stats = { ...app.stageStartStats };
         app.runMode = bossRush ? 'bossrush' : 'campaign';
+        game.activeId = HEROES[app.selectedHero] ? app.selectedHero : 'lodaya';
         resetHudRuntime();
         setScreen('game');
         game.startStage(stageId, { bossRush, healMode: 'full' });

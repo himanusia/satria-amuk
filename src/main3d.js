@@ -1027,6 +1027,8 @@ function wireEvents() {
       withFade(() => {
         if (app.stageStartStats) game.stats = { ...app.stageStartStats };
         app.runMode = bossRush ? 'bossrush' : 'campaign';
+        // COBA LAGI must start again with the hero chosen for the run, not the last auto-switched one.
+        game.activeId = HEROES[app.selectedHero] ? app.selectedHero : 'lodaya';
         resetHudRuntime();
         setScreen('game');
         game.startStage(stageId, { bossRush, healMode: 'full' });
