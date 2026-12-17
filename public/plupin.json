@@ -1,0 +1,28 @@
+{
+  "id": "satria-amuk",
+  "name": "Satria Amuk: Operasi Gebrak Koruptor",
+  "engine": "3d",
+  "entry": "index.html",
+  "authority": "host",
+  "maxPlayers": 1,
+  "routing": "static",
+  "catalog": {
+    "genre": "action",
+    "mode": "solo",
+    "ageRating": "7+",
+    "summary": "Musou 3D superhero Indonesia: 3 satria menggempur horde Tikus Berdasi sampai bos akhir Sang Koruptor.",
+    "description": "SATRIA AMUK adalah game amuk 3D bergaya musou (Dynasty Warriors / Samurai Warriors / Sengoku Basara) bertema satria superhero orisinal Indonesia. Gebrak gelombang Tikus Berdasi, Bajing Loncat, dan Oknum Perisai di Pasar Rebutan, Dermaga Lintah, lalu habisi Sang Koruptor yang bertransformasi menjadi Raksasa Korupsi di puncak Menara Anggaran. Tiga satria dapat diganti kapan saja: Lodaya (Macan Putih Pasundan), Kenari (Dewi Panah Surya), dan Baruna (Penguasa Samudra), masing-masing dengan kombo, jurus berat, dan ultimate NGAMUK yang layar-bergetar. Tersedia pula mode Langsung Boss dan epilog 'Es Teh untuk Semua'.",
+    "minPlayers": 1,
+    "controls": ["keyboard", "mouse", "gamepad"],
+    "orientation": "landscape",
+    "languages": ["id"],
+    "cover": "art/cover.png",
+    "banner": "art/banner.png",
+    "tags": ["musou", "action", "superhero", "indonesia", "3d", "boss", "arcade", "komik"]
+  },
+  "budget": {
+    "mb": 18,
+    "ttfi": 25,
+    "errors": 0
+  }
+}
