@@ -121,6 +121,7 @@ function setScreen(name) {
   }
   app.modal = null; app.howtoFromPause = false;
   const isGame = name === 'game';
+  $('app').scrollTop = 0;
   $('game-layer').classList.toggle('hidden', !isGame);
   $('hud').classList.toggle('hidden', !isGame);
   if (isGame) {

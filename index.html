@@ -2,7 +2,7 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#120c0a" />
     <meta name="description" content="SATRIA AMUK — game amuk musou 3D superhero Indonesia: 3 satria (Lodaya, Kenari, Baruna) menggempur horde Tikus Berdasi sampai bos akhir Sang Koruptor. Gratis, langsung main di browser." />
     <meta property="og:title" content="SATRIA AMUK — Operasi Gebrak Koruptor" />
@@ -13,11 +13,29 @@
     <meta name="twitter:image" content="https://satria-amuk.plupin.com/art/og.png" />
     <title>SATRIA AMUK — Operasi Gebrak Koruptor</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="alternate icon" type="image/png" href="./art/cover.png" />
+    <link rel="alternate icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Satria Amuk" />
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/mobile.css" />
+    <link rel="stylesheet" href="/src/settings.css" />
   </head>
   <body>
     <div id="app">
+      <!-- Boot splash (fades out when the 3D title is ready) -->
+      <div id="boot-splash" aria-hidden="true">
+        <div class="boot-box">
+          <div class="boot-kicker">JAGAT SATRIA PRESENTS</div>
+          <div class="boot-logo">SATRIA <b>AMUK!</b></div>
+          <div class="boot-bar"><i></i></div>
+          <div class="boot-note">Menyiapkan medan gebrakan…</div>
+        </div>
+      </div>
+
       <!-- Menu / title animated backdrop -->
       <canvas id="menu-canvas" aria-hidden="true"></canvas>
       <div id="menu-shade" aria-hidden="true"></div>
@@ -140,6 +158,10 @@
           </div>
         </div>
 
+        <!-- on-screen touch controls (mobile) -->
+        <div id="touch-controls" class="touch-controls" aria-hidden="true"></div>
+        <div id="touch-first-hint" class="touch-first-hint" aria-hidden="true"></div>
+
         <!-- cut-ins -->
         <div id="ult-cutin" class="cutin ult-cutin" aria-hidden="true">
           <div class="cutin-slash"></div>
@@ -197,6 +219,7 @@
             </button>
             <div class="title-menu-row">
               <button id="btn-howto" class="btn btn-ghost">CARA BERMAIN</button>
+              <button id="btn-settings" class="btn btn-ghost">PENGATURAN</button>
               <button id="btn-credits" class="btn btn-ghost">KREDIT</button>
             </div>
           </nav>
@@ -356,6 +379,18 @@
               </ul>
             </div>
           </div>
+          <div class="howto-touch" id="howto-touch">
+            <h4>KONTROL SENTUH (HP / TABLET)</h4>
+            <div class="howto-touch-grid">
+              <div><b>Joystick kiri</b><span>Geser buat jalan ke segala arah.</span></div>
+              <div><b>GEBRAK</b><span>Tahan buat kombo ringan otomatis.</span></div>
+              <div><b>BERAT</b><span>Jurus berat — nembus tameng & cooldown singkat.</span></div>
+              <div><b>DASH</b><span>Kebal sesaat, tembus serangan merah.</span></div>
+              <div><b>NGAMUK</b><span>Ultimate saat gauge emas penuh.</span></div>
+              <div><b>Kartu satria</b><span>Tap kartu di kiri atas buat ganti satria.</span></div>
+            </div>
+            <p class="howto-touch-note">Main paling nyaman dalam mode <b>landscape</b> (HP mendatar). Tombol jeda & suara ada di kanan atas.</p>
+          </div>
           <div class="modal-actions"><button class="btn btn-primary" data-close="howto">SIAP, GAS!</button></div>
         </div>
       </section>
@@ -385,11 +420,26 @@
             <button id="btn-pause-restart" class="btn btn-secondary">ULANGI MISI</button>
             <div class="pause-row">
               <button id="btn-pause-howto" class="btn btn-ghost">CARA BERMAIN</button>
+              <button id="btn-pause-settings" class="btn btn-ghost">PENGATURAN</button>
               <button id="btn-pause-quit" class="btn btn-ghost">KELUAR KE MENU</button>
             </div>
           </div>
         </div>
       </section>
+
+      <!-- ROTATE TO LANDSCAPE OVERLAY (portrait gameplay on touch devices) -->
+      <div id="rotate-overlay" aria-hidden="true">
+        <div class="rotate-card">
+          <div class="rotate-icon"><span class="rotate-phone"></span></div>
+          <div class="rotate-kicker">MODE LANDSCAPE</div>
+          <h3>PUTAR HP-MU, BRO!</h3>
+          <p>Gebrak horde &amp; bos lebih leluasa kalau layar mendatar. Kontrol sentuh otomatis aktif di mode landscape.</p>
+          <button type="button" id="btn-rotate-dismiss" class="btn btn-ghost">TETAP MAIN</button>
+        </div>
+      </div>
+
+      <!-- SETTINGS PANEL (built by settings_panel.js) -->
+      <div id="settings-panel"></div>
 
       <div id="fade-overlay" aria-hidden="true"></div>
     </div>

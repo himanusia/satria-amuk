@@ -1,9 +1,37 @@
-// Keyboard + mouse + gamepad input. Edge-triggered actions are polled once per frame.
+// Keyboard + mouse + gamepad input (plus virtual inputs from on-screen touch controls).
+// Edge-triggered actions are polled once per frame.
 const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'KeyJ', 'KeyK', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'Tab',
   'Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3', 'Escape', 'KeyP', 'KeyM',
 ]);
+
+// Action codes the on-screen touch layer is allowed to inject via virtualPress().
+export const VIRTUAL_PRESS_CODES = new Set([
+  'KeyJ', 'KeyK', 'Space', 'KeyQ', 'KeyE',
+  'Digit1', 'Digit2', 'Digit3', 'Escape', 'KeyP', 'KeyM',
+]);
+
+// True on phones / tablets (touch-first devices). Safe to call during SSR.
+export function isTouchCapable() {
+  try {
+    if (typeof navigator === 'undefined') return false;
+    const nav = navigator;
+    const ua = String(nav.userAgent || '');
+    const maxTouch = nav.maxTouchPoints || nav.msMaxTouchPoints || 0;
+    const coarse = (typeof window !== 'undefined' && typeof window.matchMedia === 'function')
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false;
+    if (maxTouch > 0 && coarse) return true;
+    if (nav.userAgentData && nav.userAgentData.mobile) return true;
+    if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|BlackBerry|Opera Mini|IEMobile/i.test(ua)) return true;
+    // iPadOS 13+ reports a desktop "Macintosh" UA but exposes multi-touch.
+    if (/Macintosh/i.test(ua) && maxTouch > 1) return true;
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
 
 export class Input {
   constructor(canvas) {
@@ -15,6 +43,7 @@ export class Input {
     this.mouse = { x: 0, y: 0, down: false };
     this.padState = {};
     this.gameActive = false;
+    this.virtualMove = { x: 0, y: 0 };
     this._bound = [];
     this._attach();
   }
@@ -66,7 +95,34 @@ export class Input {
     if (!flag) {
       this.keys.clear();
       this.pending.clear();
+      this.pendingSource = {};
+      this.clearVirtualMove();
     }
+  }
+
+  // ---- Virtual input API (on-screen touch controls) ----
+
+  // Analog movement vector, clamped to length 1. Merged after keyboard + gamepad in moveVector().
+  setVirtualMove(x, y) {
+    let vx = Number.isFinite(+x) ? +x : 0;
+    let vy = Number.isFinite(+y) ? +y : 0;
+    const len = Math.hypot(vx, vy);
+    if (len > 1) { vx /= len; vy /= len; }
+    this.virtualMove.x = vx;
+    this.virtualMove.y = vy;
+  }
+
+  clearVirtualMove() {
+    this.virtualMove.x = 0;
+    this.virtualMove.y = 0;
+  }
+
+  // Inject a one-poll action edge, exactly like a key press. Never touches `keys`.
+  virtualPress(code) {
+    if (!code || !VIRTUAL_PRESS_CODES.has(code)) return false;
+    this.pending.add(code);
+    this.pendingSource[code] = 'touch';
+    return true;
   }
 
   // Poll gamepad + collapse pending edges into actions. Called once per frame.
@@ -145,6 +201,9 @@ export class Input {
         }
       }
     } catch (_) { /* ignore */ }
+    // Virtual (touch joystick) movement goes last; combined vectors are re-normalized below.
+    x += this.virtualMove.x;
+    y += this.virtualMove.y;
     const len = Math.hypot(x, y);
     if (len > 1) { x /= len; y /= len; }
     return { x, y, len: Math.min(1, len) };
@@ -153,5 +212,9 @@ export class Input {
   destroy() {
     for (const [t, type, fn, opts] of this._bound) t.removeEventListener(type, fn, opts);
     this._bound = [];
+    this.clearVirtualMove();
   }
 }
+
+// Convenience static mirror so callers can use either `isTouchCapable()` or `Input.isTouchCapable()`.
+Input.isTouchCapable = isTouchCapable;

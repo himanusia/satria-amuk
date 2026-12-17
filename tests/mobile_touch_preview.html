@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SATRIA AMUK — Touch Controls Preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    /* Test-page-only styling (production styles live in src/style.css, owned by the CSS worker). */
+    :root { --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0706; color: #ffe9c8; font-family: var(--font); overscroll-behavior: none; }
+    #app { position: fixed; inset: 0; overflow: hidden; }
+    #game-layer { position: absolute; inset: 0; overflow: hidden; }
+    #game-canvas {
+      position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none;
+      background:
+        radial-gradient(circle at 50% 62%, rgba(255, 150, 60, .38) 0%, rgba(255, 110, 40, .12) 22%, rgba(0, 0, 0, 0) 46%),
+        linear-gradient(180deg, #0c1520 0%, #1c2b36 38%, #3a2f33 56%, #20140f 62%, #0d0807 100%);
+    }
+    /* fake arena grid on the ground for the placeholder */
+    #game-canvas::after {
+      content: ""; position: absolute; left: -20%; right: -20%; bottom: 0; height: 46%;
+      background:
+        repeating-linear-gradient(90deg, rgba(255, 196, 120, .12) 0 2px, transparent 2px 64px),
+        repeating-linear-gradient(0deg, rgba(255, 196, 120, .10) 0 2px, transparent 2px 40px);
+      transform: perspective(340px) rotateX(58deg); transform-origin: 50% 100%; opacity: .55; pointer-events: none;
+    }
+
+    /* ---------- mock HUD (preview only) ---------- */
+    .mock-hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; padding: 12px 14px; }
+    .mock-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .mock-hero { display: flex; gap: 10px; align-items: center; background: linear-gradient(90deg, rgba(14, 9, 8, .82), rgba(14, 9, 8, .25)); padding: 8px 14px 8px 8px; border-left: 3px solid #e23b2e; border-radius: 4px; }
+    .mock-portrait { width: 46px; height: 46px; border-radius: 6px; background: radial-gradient(circle at 40% 30%, #ffd27a, #d8452b 55%, #4a130d); border: 1px solid rgba(255, 220, 170, .5); display: grid; place-items: center; font-weight: 900; font-size: 20px; color: #2a0d08; }
+    .mock-name { font-weight: 900; font-size: 14px; letter-spacing: .06em; }
+    .mock-name small { font-weight: 600; opacity: .65; margin-left: 6px; font-size: 10px; letter-spacing: .02em; }
+    .mock-bar { width: 168px; height: 9px; border-radius: 5px; background: rgba(0, 0, 0, .55); margin-top: 4px; overflow: hidden; border: 1px solid rgba(255, 220, 170, .18); }
+    .mock-bar > i { display: block; height: 100%; border-radius: 5px; }
+    .mock-bar.hp > i { width: 84%; background: linear-gradient(90deg, #ff6a3d, #ffd76a); }
+    .mock-bar.musou > i { width: 100%; background: linear-gradient(90deg, #ffb02e, #fff1a8); }
+    .mock-obj { text-align: center; background: rgba(14, 9, 8, .7); border: 1px solid rgba(255, 210, 140, .22); border-radius: 6px; padding: 6px 16px; }
+    .mock-obj b { display: block; font-size: 12px; letter-spacing: .08em; color: #ffd76a; }
+    .mock-obj span { font-size: 11px; opacity: .85; }
+    .mock-radar { width: 96px; height: 64px; border-radius: 6px; border: 1px solid rgba(255, 210, 140, .3); background: radial-gradient(circle at 50% 50%, rgba(60, 200, 180, .25), rgba(8, 20, 22, .82) 70%); position: relative; overflow: hidden; }
+    .mock-radar::before, .mock-radar::after { content: ""; position: absolute; inset: 50% 0 auto 0; height: 1px; background: rgba(120, 255, 230, .28); }
+    .mock-radar::after { inset: 0 50% 0 auto; width: 1px; height: auto; }
+    .mock-last { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); font-weight: 900; font-size: 13px; letter-spacing: .16em; color: #ffcf70; text-shadow: 0 2px 10px rgba(0, 0, 0, .7); opacity: 0; transition: opacity .2s; }
+    .mock-last.show { opacity: 1; }
+    .mock-last.pop { animation: last-pop .22s ease-out; }
+    @keyframes last-pop { from { transform: translateX(-50%) scale(1.35); } to { transform: translateX(-50%) scale(1); } }
+    .mock-tip { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-size: 10.5px; letter-spacing: .12em; opacity: .55; white-space: nowrap; }
+
+    /* ---------- touch controls (mirrors the production class contract) ---------- */
+    #touch-controls { position: absolute; inset: 0; z-index: 20; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .18s ease; }
+    #touch-controls.active { opacity: 1; visibility: visible; }
+    .touch-layer { position: absolute; inset: 0; pointer-events: none; transition: opacity .18s ease, filter .18s ease; }
+    .touch-layer.locked { opacity: .45; filter: grayscale(.6); }
+
+    /* Floating joystick zone: generous bottom-left area. */
+    .touch-stick {
+      position: absolute; left: 0; bottom: 0; width: 40%; height: 62%;
+      pointer-events: auto; touch-action: none; cursor: pointer;
+    }
+    .touch-stick-base {
+      position: absolute;
+      left: var(--sx, 94px); top: var(--sy, calc(100% - 86px));
+      width: 132px; height: 132px; transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 50%, rgba(24, 16, 13, .62) 0%, rgba(18, 11, 9, .34) 68%, rgba(18, 11, 9, .18) 100%);
+      border: 2px solid rgba(255, 222, 170, .34);
+      box-shadow: inset 0 0 26px rgba(0, 0, 0, .55), 0 6px 22px rgba(0, 0, 0, .38);
+      display: grid; place-items: center; pointer-events: none;
+    }
+    .touch-stick.active .touch-stick-base { border-color: rgba(255, 214, 120, .7); box-shadow: inset 0 0 26px rgba(0, 0, 0, .55), 0 0 26px rgba(255, 170, 70, .28); }
+    .touch-stick-label { position: absolute; left: 50%; bottom: 13px; transform: translateX(-50%); font-weight: 800; font-size: 10px; letter-spacing: .22em; color: rgba(255, 228, 190, .58); pointer-events: none; white-space: nowrap; }
+    .touch-stick-knob {
+      position: absolute;
+      left: var(--sx, 94px); top: var(--sy, calc(100% - 86px));
+      width: 58px; height: 58px; border-radius: 50%;
+      transform: translate(calc(-50% + var(--kx, 0px)), calc(-50% + var(--ky, 0px)));
+      transition: transform .16s cubic-bezier(.2, .8, .2, 1);
+      background: radial-gradient(circle at 35% 30%, #ffd27a 0%, #f07a3a 48%, #b02f1c 100%);
+      border: 2px solid rgba(255, 242, 214, .88);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .5), 0 0 22px rgba(255, 140, 60, .38);
+      pointer-events: none;
+    }
+
+    /* Action cluster bottom-right. */
+    .touch-actions { position: absolute; right: 16px; bottom: 14px; width: 264px; height: 196px; pointer-events: none; }
+    .touch-btn {
+      position: absolute; pointer-events: auto; touch-action: none; cursor: pointer; padding: 0; margin: 0;
+      border-radius: 50%; border: 2px solid rgba(255, 226, 184, .42);
+      background: radial-gradient(circle at 35% 28%, rgba(74, 52, 42, .94) 0%, rgba(28, 17, 14, .94) 70%);
+      color: #ffe9c8; font-family: var(--font); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255, 255, 255, .14);
+      transition: transform .08s ease, filter .12s ease, opacity .15s ease, box-shadow .15s ease, border-color .15s ease;
+      -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+    }
+    .touch-btn-glyph { font-weight: 900; font-size: 19px; line-height: 1; pointer-events: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+    .touch-btn-label { font-weight: 800; font-size: 8px; letter-spacing: .1em; opacity: .88; pointer-events: none; }
+    .touch-btn.pressed { transform: scale(.9); filter: brightness(1.28); border-color: rgba(255, 236, 180, .95); box-shadow: 0 0 0 4px rgba(255, 224, 150, .3), 0 0 28px rgba(255, 160, 60, .6); }
+    .touch-btn:focus { outline: none; }
+
+    .touch-attack {
+      right: 0; bottom: 0; width: 94px; height: 94px; border-color: rgba(255, 130, 80, .78);
+      background: radial-gradient(circle at 35% 28%, #ff8c4c 0%, #cc3a20 58%, #6d1711 100%);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, .52), 0 0 26px rgba(255, 96, 44, .38), inset 0 1px 0 rgba(255, 230, 190, .35);
+    }
+    .touch-attack .touch-btn-glyph { font-size: 29px; }
+    .touch-attack .touch-btn-label { font-size: 10px; }
+    .touch-dash { right: 106px; bottom: 8px; width: 64px; height: 64px; }
+    .touch-heavy { right: 12px; bottom: 104px; width: 68px; height: 68px; border-color: rgba(120, 200, 255, .5); }
+    .touch-ult { right: 102px; bottom: 82px; width: 68px; height: 68px; border-color: rgba(255, 210, 110, .55); background: radial-gradient(circle at 35% 28%, rgba(96, 66, 26, .95) 0%, rgba(38, 23, 10, .95) 70%); }
+
+    .touch-ult.ready {
+      border-color: #ffe08a; color: #fff6d8;
+      background: radial-gradient(circle at 35% 28%, #ffe27a 0%, #f29a2b 55%, #a44a12 100%);
+      color: #32160a; text-shadow: none;
+      box-shadow: 0 0 0 3px rgba(255, 214, 100, .38), 0 0 30px rgba(255, 188, 56, .75), 0 6px 18px rgba(0, 0, 0, .45);
+      animation: ult-glow 1.3s ease-in-out infinite alternate;
+    }
+    .touch-ult.ready .touch-btn-glyph, .touch-ult.ready .touch-btn-label { text-shadow: none; }
+    @keyframes ult-glow { from { box-shadow: 0 0 0 3px rgba(255, 214, 100, .3), 0 0 20px rgba(255, 188, 56, .55), 0 6px 18px rgba(0, 0, 0, .45); } to { box-shadow: 0 0 0 5px rgba(255, 222, 120, .45), 0 0 36px rgba(255, 196, 70, .9), 0 6px 18px rgba(0, 0, 0, .45); } }
+
+    .touch-ult.cooling, .touch-heavy.cooling, .touch-dash.cooling { opacity: .42; filter: grayscale(.7); }
+    .touch-ult.cooling { animation: none; }
+
+    /* Portrait: keep both clusters usable without overlap. */
+    @media (orientation: portrait) {
+      .touch-stick { width: 48%; height: 44%; }
+      .touch-actions { right: 10px; bottom: 12px; transform: scale(.92); transform-origin: bottom right; }
+      .mock-radar { display: none; }
+      .mock-tip { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="game-layer">
+      <canvas id="game-canvas" aria-label="Preview arena"></canvas>
+
+      <div class="mock-hud" aria-hidden="true">
+        <div class="mock-top">
+          <div class="mock-hero">
+            <div class="mock-portrait">L</div>
+            <div>
+              <div class="mock-name">LODAYA <small>Macan Putih Pasundan</small></div>
+              <div class="mock-bar hp"><i></i></div>
+              <div class="mock-bar musou"><i></i></div>
+            </div>
+          </div>
+          <div class="mock-obj"><b>MISI 01 · PASAR REBUTAN</b><span>Gebrak Tikus Berdasi · 37/120</span></div>
+          <div class="mock-radar"></div>
+        </div>
+        <div class="mock-last" id="last-action">GEBRAK</div>
+        <div class="mock-tip">WASD / JOYSTICK · J GEBRAK · K BERAT · SPASI DASH · Q NGAMUK</div>
+      </div>
+
+      <!-- Touch controls container (TouchControls builds all DOM inside). -->
+      <div id="touch-controls"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { Input } from '/src/input.js';
+    import { TouchControls, isTouchCapable } from '/src/touch.js';
+
+    const canvas = document.getElementById('game-canvas');
+    const input = new Input(canvas);
+    input.setGameActive(true);
+
+    const actions = [];
+    const counts = { attack: 0, heavy: 0, dash: 0, ult: 0, total: 0 };
+    let pollTimer = null;
+
+    // Mock game state shaped like Game3D (team[activeId] → { musou, dashCharges, heavyCd }, state).
+    const game = {
+      state: 'playing',
+      activeId: 'lodaya',
+      team: {
+        lodaya: { musou: 100, dashCharges: 2, heavyCd: 0 },
+        kenari: { musou: 35, dashCharges: 0, heavyCd: 0.8 },
+        baruna: { musou: 0, dashCharges: 1, heavyCd: 0 },
+      },
+    };
+
+    const lastActionEl = document.getElementById('last-action');
+    const controls = new TouchControls({
+      input,
+      container: document.getElementById('touch-controls'),
+      onAction(action) {
+        actions.push({ action, t: performance.now() });
+        if (lastActionEl) {
+          lastActionEl.textContent = action.toUpperCase();
+          lastActionEl.classList.add('show', 'pop');
+          clearTimeout(lastActionEl._t);
+          lastActionEl._t = setTimeout(() => lastActionEl.classList.remove('show', 'pop'), 420);
+        }
+      },
+    });
+
+    controls.setEnabled(true);
+    controls.update(game);
+
+    function pollOnce() {
+      const a = input.poll();
+      input.endFrame();
+      return a;
+    }
+
+    window.__touchTest = {
+      input,
+      controls,
+      actions,
+      counts,
+      game,
+      isTouchCapable,
+      poll: pollOnce,
+      resetCounts() { counts.attack = 0; counts.heavy = 0; counts.dash = 0; counts.ult = 0; counts.total = 0; },
+      // Poll every frame like main3d.js does, tallying actions (used to count Attack auto-repeat).
+      startPolling(ms = 16) {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(() => {
+          const a = input.poll();
+          if (a.attack) counts.attack++;
+          if (a.heavy) counts.heavy++;
+          if (a.dash) counts.dash++;
+          if (a.ult) counts.ult++;
+          if (a.attack || a.heavy || a.dash || a.ult) counts.total++;
+          input.endFrame();
+        }, ms);
+      },
+      stopPolling() {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        input.endFrame();
+      },
+    };
+  </script>
+</body>
+</html>

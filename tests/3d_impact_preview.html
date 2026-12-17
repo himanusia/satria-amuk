@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>3D IMPACT FRAMES preview</title>
+  <link rel="icon" href="data:," />
+  <style>
+    @font-face { font-family: 'Bangers'; src: url('../src/assets/fonts/Bangers.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: block; }
+    @font-face { font-family: 'Anton'; src: url('../src/assets/fonts/Anton.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: block; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #05070c; }
+    canvas#c { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import { canvasTexture, mulberry32, toonMat, addOutline, blobShadow } from '/src/three/kit.js';
+    import { ImpactFrames3D } from '/src/three/impact_frames.js';
+
+    // Wait for comic fonts before building the word atlases (first construct caches them).
+    try {
+      await Promise.all([
+        document.fonts.load('900 96px Bangers', 'BAM! POW! GEBRAK!'),
+        document.fonts.load('900 96px Anton', 'BAM!'),
+        document.fonts.ready,
+      ]);
+    } catch (_) { /* fall back */ }
+
+    const canvas = document.getElementById('c');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0f1a);
+
+    // Gameplay camera (test spec): (1100,486,1500) → lookAt(1100,82,900), FOV 47.
+    const camera = new THREE.PerspectiveCamera(47, window.innerWidth / window.innerHeight, 1, 9000);
+    camera.position.set(1100, 486, 1500);
+    camera.lookAt(1100, 82, 900);
+
+    // --- Lighting
+    const hemi = new THREE.HemisphereLight(0xa9c0e8, 0x1a1418, 1.2);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xffe0b8, 1.7);
+    key.position.set(500, 1200, 1500);
+    key.target.position.set(1100, 0, 820);
+    scene.add(key, key.target);
+    const rim = new THREE.DirectionalLight(0x6fa8ff, 0.6);
+    rim.position.set(1900, 600, 900);
+    rim.target.position.set(1100, 0, 760);
+    scene.add(rim, rim.target);
+
+    // --- Stone arena floor
+    const groundTex = canvasTexture(1024, 1024, (ctx, w, h) => {
+      const rng = mulberry32(7331);
+      ctx.fillStyle = '#20242e';
+      ctx.fillRect(0, 0, w, h);
+      const cell = 128;
+      for (let y = 0; y < h; y += cell) {
+        for (let x = 0; x < w; x += cell) {
+          const v = rng();
+          const b = 40 + Math.round(v * 20);
+          ctx.fillStyle = `rgb(${b},${b + 4},${b + 14})`;
+          ctx.fillRect(x + 3, y + 3, cell - 6, cell - 6);
+          ctx.fillStyle = 'rgba(255,255,255,0.035)';
+          ctx.fillRect(x + 8, y + 8, cell - 16, 4);
+          if (rng() < 0.34) {
+            ctx.fillStyle = 'rgba(0,0,0,0.12)';
+            ctx.fillRect(x + 16 + rng() * 64, y + 20 + rng() * 60, 22 + rng() * 34, 10 + rng() * 16);
+          }
+        }
+      }
+      ctx.strokeStyle = 'rgba(6,8,12,0.85)';
+      ctx.lineWidth = 5;
+      for (let i = 0; i <= w; i += cell) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+      }
+    }, { repeat: [6, 5], anisotropy: 8 });
+    const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94, metalness: 0.0 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3000), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(1100, 0, 800);
+    scene.add(ground);
+
+    // Bright "gold palace / orange dusk" variant of the floor (readability check on light arenas).
+    const brightGroundTex = canvasTexture(1024, 1024, (ctx, w, h) => {
+      const rng = mulberry32(4242);
+      ctx.fillStyle = '#b97a26';
+      ctx.fillRect(0, 0, w, h);
+      const cell = 128;
+      for (let y = 0; y < h; y += cell) {
+        for (let x = 0; x < w; x += cell) {
+          const v = rng();
+          const r = 228 + Math.round(v * 22), g = 164 + Math.round(v * 30), b = 72 + Math.round(v * 26);
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillRect(x + 3, y + 3, cell - 6, cell - 6);
+          ctx.fillStyle = 'rgba(255,248,220,0.20)';
+          ctx.fillRect(x + 8, y + 8, cell - 16, 4);
+          if (rng() < 0.3) {
+            ctx.fillStyle = 'rgba(120,70,16,0.14)';
+            ctx.fillRect(x + 16 + rng() * 64, y + 20 + rng() * 60, 22 + rng() * 34, 10 + rng() * 16);
+          }
+        }
+      }
+      ctx.strokeStyle = 'rgba(116,68,16,0.85)';
+      ctx.lineWidth = 5;
+      for (let i = 0; i <= w; i += cell) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+      }
+    }, { repeat: [6, 5], anisotropy: 8 });
+
+    // --- Three toon capsule dummies
+    function makeDummy(x, z, opts = {}) {
+      const s = opts.scale || 1;
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      const ink = 0x0c0a10;
+      const shadow = blobShadow(40 * s, 18 * s, 0.44, 1.2);
+      g.add(shadow);
+      const legMat = toonMat(0x231f2b);
+      for (const sx of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(12 * s, 31 * s, 14 * s), legMat);
+        leg.position.set(sx * 10 * s, 15.5 * s, 0);
+        addOutline(leg, 1.08, ink);
+        g.add(leg);
+      }
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(20 * s, 34 * s, 4, 10), toonMat(opts.torso ?? 0x4b3550));
+      torso.position.set(0, 56 * s, 0);
+      addOutline(torso, 1.06, ink);
+      g.add(torso);
+      const padMat = toonMat(opts.pad ?? 0x2c2633);
+      for (const sx of [-1, 1]) {
+        const pad = new THREE.Mesh(new THREE.SphereGeometry(12.5 * s, 10, 8), padMat);
+        pad.scale.set(1.12, 0.82, 1.0);
+        pad.position.set(sx * 25 * s, 74 * s, 0);
+        addOutline(pad, 1.08, ink);
+        g.add(pad);
+      }
+      const head = new THREE.Mesh(new THREE.SphereGeometry(13 * s, 12, 9), toonMat(opts.head ?? 0x8a6e78));
+      head.position.set(0, 104 * s, 0);
+      addOutline(head, 1.08, ink);
+      g.add(head);
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(20.5 * s, 21.5 * s, 8 * s, 12), toonMat(opts.belt ?? 0xd0a04a));
+      belt.position.set(0, 38 * s, 0);
+      addOutline(belt, 1.06, ink);
+      g.add(belt);
+      scene.add(g);
+      return g;
+    }
+    makeDummy(810, 855, { scale: 1.0, torso: 0x9a3a2c, pad: 0xe0ad4a, head: 0xc79672 });
+    makeDummy(1100, 805, { scale: 1.02, torso: 0x4b3550, pad: 0x2c2633, head: 0x8a6e78 });
+    makeDummy(1390, 870, { scale: 0.98, torso: 0x2f5560, pad: 0xd0a04a, head: 0xb08a6a });
+
+    // --- FX manager + deterministic harness
+    const state = { fx: null, clock: 0, bright: false };
+    const D = [[810, 855], [1100, 805], [1390, 870]];
+    const BG_DARK = new THREE.Color(0x0a0f1a);
+    const BG_BRIGHT = new THREE.Color(0xe98b2f);
+
+    let lastRender = { calls: 0, triangles: 0 };
+
+    function render() {
+      renderer.render(scene, camera);
+      const r = renderer.info.render;
+      lastRender = { calls: r.calls, triangles: r.triangles };
+    }
+
+    function setBright(on) {
+      state.bright = !!on;
+      if (on) {
+        scene.background = BG_BRIGHT;
+        groundMat.map = brightGroundTex;
+        groundMat.color.setHex(0xffffff);
+        hemi.intensity = 1.9;
+        key.intensity = 2.1;
+      } else {
+        scene.background = BG_DARK;
+        groundMat.map = groundTex;
+        groundMat.color.setHex(0xffffff);
+        hemi.intensity = 1.2;
+        key.intensity = 1.7;
+      }
+      groundMat.needsUpdate = true;
+    }
+
+    // Warm-up helper: shows every word atlas texture once so the shared GPU uploads
+    // happen before memory baselines are captured (avoids false "leak" from lazy uploads).
+    function warmAtlas() {
+      const fx = state.fx;
+      const T = fx && fx._tex;
+      if (!T) return 0;
+      setBright(true);
+      advance(0.03);
+      // Both speed-line textures explicitly bound once (materials start on atlas 0; RNG picks either).
+      const sp0 = fx._speeds[0], sp1 = fx._speeds[1];
+      if (sp0 && sp1) {
+        sp0.mat.map = T.speed[0]; sp1.mat.map = T.speed[1];
+        sp0.sprite.position.set(1100, 126, 822); sp1.sprite.position.set(1100, 126, 822);
+        sp0.sprite.scale.set(70, 70, 1); sp1.sprite.scale.set(70, 70, 1);
+        sp0.sprite.visible = true; sp1.sprite.visible = true;
+        render();
+        sp0.sprite.visible = false; sp1.sprite.visible = false;
+        sp0.mat.map = T.speed[0]; sp1.mat.map = T.speed[0];
+      }
+      // Star variant 0 (10-spike) explicitly warmed too — kills/normal hits roll variants randomly.
+      const s0 = fx._impacts[0];
+      if (s0) {
+        const prevMap = s0.starMat.map;
+        s0.starMat.map = T.stars[0];
+        s0.star.position.set(1100, 126, 822);
+        s0.star.scale.set(90, 90, 1);
+        s0.star.visible = true;
+        render();
+        s0.star.visible = false;
+        s0.starMat.map = prevMap;
+      }
+      const words = Object.keys(T.wordTex);
+      for (let i = 0; i < words.length; i++) {
+        fx._spawnWord(words[i], 1100, 120, 820, 0xffd24a, 150, 0.05);
+        advance(0.03);
+      }
+      advance(0.5);
+      setBright(false);
+      advance(0.04);
+      return words.length;
+    }
+
+    function reset() {
+      if (state.fx) state.fx.dispose();
+      state.fx = new ImpactFrames3D(scene);
+      state.clock = 0;
+      setBright(false);
+      render();
+    }
+
+    function advance(sec, step = 1 / 120) {
+      let left = Math.max(0, sec);
+      while (left > 1e-9) {
+        const d = Math.min(step, left);
+        state.clock += d;
+        state.fx.update(d, state.clock);
+        left -= d;
+      }
+      render();
+    }
+
+    function stats() {
+      const m = renderer.info.memory;
+      return {
+        clock: +state.clock.toFixed(3),
+        active: state.fx ? state.fx.activeCount : -1,
+        fx: state.fx ? state.fx.stats() : null,
+        render: lastRender,
+        memory: { geometries: m.geometries, textures: m.textures },
+      };
+    }
+
+    // --- Scripted shots -----------------------------------------------------
+    function shotHits() {
+      advance(0.5);
+      const fx = state.fx;
+      // left: normal gold hit on dummy A
+      fx.hit({ x: 812, y: 64, z: 862, color: 0xffd24a });
+      // centre: crit on dummy B
+      fx.hit({ x: 1104, y: 72, z: 815, color: 0xffd24a, crit: true });
+      // right: heavy orange on dummy C
+      fx.hit({ x: 1392, y: 68, z: 880, color: 0xff7a3a, heavy: true });
+      advance(0.05);
+      return stats();
+    }
+
+    function shotKills() {
+      advance(0.5);
+      const fx = state.fx;
+      let wordFound = -1;
+      for (let i = 0; i < 10 && wordFound < 0; i++) {
+        const d = D[i % 3];
+        fx.kill({ x: d[0], y: 58, z: d[1], color: 0xffd24a });
+        advance(0.048);
+        if (stats().fx.words > 0) { wordFound = i; break; }
+        advance(0.17);
+      }
+      // Top-up: fresh kills on the other dummies + one heavy hit, so the frame is full of action.
+      fx.kill({ x: 792, y: 58, z: 868, color: 0xffd24a });
+      fx.kill({ x: 1118, y: 58, z: 815, color: 0xffb347 });
+      fx.hit({ x: 1396, y: 68, z: 884, color: 0xff8a3a, heavy: true });
+      advance(0.042);
+      return { ...stats(), wordFound };
+    }
+
+    function shotSwitch() {
+      advance(0.5);
+      state.fx.switchBurst({ x: 1100, z: 822, color: 0xffd24a });
+      advance(0.065);
+      return stats();
+    }
+
+    function shotBright() {
+      setBright(true);
+      advance(0.5);
+      const fx = state.fx;
+      let wordFound = -1;
+      for (let i = 0; i < 10 && wordFound < 0; i++) {
+        const d = D[i % 3];
+        fx.hit({ x: d[0], y: 70, z: d[1] + 6, color: 0xffd24a, crit: true });
+        advance(0.048);
+        if (stats().fx.words > 0) { wordFound = i; break; }
+        advance(0.17);
+      }
+      fx.hit({ x: 796, y: 64, z: 868, color: 0xffd24a });
+      fx.hit({ x: 1112, y: 72, z: 822, color: 0xffd24a, crit: true });
+      fx.hit({ x: 1402, y: 66, z: 884, color: 0xff6a3a, heavy: true });
+      fx.kill({ x: 1382, y: 50, z: 885, color: 0xffb347 });
+      advance(0.042);
+      return { ...stats(), wordFound };
+    }
+
+    // --- API / lifecycle self-test -----------------------------------------
+    function apiSelfTest() {
+      const out = { ok: true, checks: [], err: null };
+      const check = (name, cond, info) => {
+        out.checks.push({ name, ok: !!cond, info: info === undefined ? undefined : info });
+        if (!cond) out.ok = false;
+      };
+      const sc = new THREE.Scene();
+      const fx = new ImpactFrames3D(sc);
+      check('api methods', ['hit', 'kill', 'switchBurst', 'update', 'dispose'].every((n) => typeof fx[n] === 'function'));
+      check('group added to scene', sc.children.includes(fx.group));
+      const st0 = fx.stats();
+      const P = st0.pools;
+      check('pool sizes 24/10/6/8', P.impacts === 24 && P.words === 10 && P.switches === 6 && P.speedlines === 8, P);
+      const childCount = fx.group.children.length;
+      check('prebuilt sprite count bounded (78)', childCount === 78 && st0.sprites === 78, childCount);
+      check('all sprites hidden initially', fx.group.children.every((o) => o.visible === false));
+      check('materials: no depthWrite/depthTest, toneMapped false', fx.group.children.every((o) => o.material.depthWrite === false && o.material.depthTest === false && o.material.toneMapped === false));
+      check('renderOrder within 44..50', fx.group.children.every((o) => o.renderOrder >= 44 && o.renderOrder <= 50));
+      check('predictable blending (normal + additive only)', fx.group.children.every((o) => o.material.blending === THREE.NormalBlending || o.material.blending === THREE.AdditiveBlending));
+
+      // Normal hit timing & position
+      fx.hit({ x: 123, y: 77, z: 456, color: 0xffd24a });
+      let s = fx.stats();
+      check('normal hit spawns 1 impact, no speedlines', s.impacts === 1 && s.speedlines === 0, s);
+      const star0 = fx.group.children.find((o) => o.userData.kind === 'impactStar');
+      check('hit position applied (x/y/z)', !!star0 && Math.abs(star0.position.x - 123) <= 6 && Math.abs(star0.position.y - 77) <= 5 && star0.position.z === 456, star0 && star0.position.toArray());
+      fx.update(0.10, 0.10);
+      check('normal hit alive @0.10s', fx.stats().impacts === 1);
+      fx.update(0.06, 0.16);
+      check('normal hit released by 0.16s', fx.stats().impacts === 0 && star0.visible === false);
+
+      // Crit hit: bigger + speedlines, lifetime 0.168-0.196
+      fx.update(1.0, 1.16);
+      fx.hit({ x: 0, z: 0, crit: true });
+      s = fx.stats();
+      check('crit spawns impact + speedline', s.impacts === 1 && s.speedlines >= 1, s);
+      const critStar = fx.group.children.find((o) => o.userData.kind === 'impactStar');
+      const critScale = critStar.scale.x;
+      check('crit starburst larger than normal (>=140 vs ~98)', critScale >= 140 && critStar.material.map !== null, +critScale.toFixed(1));
+      fx.update(0.16, 1.32);
+      check('crit alive @0.16s', fx.stats().impacts === 1);
+      fx.update(0.04, 1.36);
+      check('crit impact gone by 0.20s', fx.stats().impacts === 0);
+      fx.update(0.10, 1.46);
+      check('crit speedlines/word gone by 0.30s', fx.stats().active === 0, fx.stats());
+
+      // Kill + pooling caps + word throttle at a single instant
+      for (let i = 0; i < 30; i++) fx.kill({ x: i * 7, z: 0 });
+      s = fx.stats();
+      check('impact pool capped at 24 after 30 instant kills', s.impacts === 24, s.impacts);
+      check('max 2 comic words active', s.words <= 2, s.words);
+      check('same-instant kills yield <= 1 word (0.18s gap)', s.words <= 1, s.words);
+      check('children constant after pool reuse', fx.group.children.length === childCount, fx.group.children.length);
+
+      // Stress: 5 simulated seconds, tiny dt, heavy churn (kills + crits + switches)
+      let maxWords = 0, lastChanges = 0, maxActive = 0, overPool = false;
+      let prevLast = fx.stats().lastWordAt;
+      for (let i = 0; i < 600; i++) {
+        fx.kill({ x: 100 + ((i * 37) % 400), z: (i * 53) % 300 });
+        if (i % 25 === 0) fx.hit({ x: 200, z: 200, crit: true, heavy: false, big: true });
+        if (i % 90 === 0) fx.switchBurst({ x: 100, z: 100, color: 0xff6a3d });
+        fx.update(1 / 120, 1.46 + (i + 1) / 120 + 0.2);
+        const q = fx.stats();
+        if (q.words > maxWords) maxWords = q.words;
+        if (q.active > maxActive) maxActive = q.active;
+        if (q.impacts > 24 || q.words > 10 || q.speedlines > 8 || q.switches > 6) overPool = true;
+        if (q.lastWordAt !== prevLast) { lastChanges++; prevLast = q.lastWordAt; }
+      }
+      check('word cap respected under stress', maxWords <= 2, maxWords);
+      check('words throttled under stress (not every kill)', lastChanges >= 4 && lastChanges <= 45, lastChanges);
+      check('pools never exceed capacity under stress', !overPool);
+      check('children still constant after stress', fx.group.children.length === childCount);
+      check('maxActive bounded (<= 48)', maxActive <= 48, maxActive);
+
+      // Everything releases
+      fx.hit({ x: 0, z: 0, crit: true, heavy: true, big: true });
+      fx.kill({ x: 0, z: 0 });
+      fx.switchBurst({ x: 0, z: 0 });
+      check('spawned before release', fx.activeCount >= 4, fx.activeCount);
+      fx.update(0.6, 99);
+      s = fx.stats();
+      check('all active released within 0.6s', s.active === 0 && s.impacts === 0 && s.words === 0 && s.speedlines === 0 && s.switches === 0, s);
+      check('no sprites visible after release', fx.group.children.every((o) => !o.visible));
+
+      // Switch burst: forces word, larger ring, and evicts when cap reached
+      fx.update(0.6, 99); // ensure clean before switch checks
+      fx.switchBurst({ x: 10, z: 10 });
+      s = fx.stats();
+      check('switchBurst spawns ring + word + speedlines', s.switches === 1 && s.words === 1 && s.speedlines === 2, s);
+      fx.update(0.05, 99.05);
+      const ringSprite = fx.group.children.find((o) => o.userData.kind === 'switchRing');
+      const wordSprite = fx.group.children.find((o) => o.userData.kind === 'word' && o.visible);
+      check('switch ring large while popping (>=180 world px)', !!ringSprite && ringSprite.scale.x >= 180, ringSprite && +ringSprite.scale.x.toFixed(1));
+      check('switch word tall while popping (>=170 world px)', !!wordSprite && wordSprite.scale.y >= 170, wordSprite && +wordSprite.scale.y.toFixed(1));
+      fx.update(0.05, 99.10);
+      fx.switchBurst({ x: 20, z: 20 });
+      fx.update(0.10, 99.20); // first switch word may still be alive; force eviction path
+      fx.switchBurst({ x: 30, z: 30 });
+      s = fx.stats();
+      check('repeated switches keep words <= 2 and switches <= 6', s.words <= 2 && s.switches <= 6, { words: s.words, switches: s.switches });
+
+      // dispose
+      fx.hit({ x: 1, z: 1 });
+      fx.switchBurst({ x: 2, z: 2 });
+      fx.dispose();
+      check('dispose removes group from scene', !sc.children.includes(fx.group) && fx.group.children.length === 0);
+      check('dispose resets activeCount', fx.activeCount === 0);
+      fx.hit({ x: 1, z: 1 }); fx.kill({ x: 1, z: 1 }); fx.switchBurst({ x: 1, z: 1 }); fx.update(0.016, 0.016);
+      check('disposed manager no-ops', fx.activeCount === 0 && fx.group.children.length === 0);
+
+      // empty-arg calls safe
+      const fx2 = new ImpactFrames3D(new THREE.Scene());
+      let threw = null;
+      try {
+        fx2.hit({}); fx2.kill({}); fx2.switchBurst({});
+        fx2.update(0.05, 0.05);
+        fx2.update(0.6, 0.65);
+      } catch (e) { threw = String(e && e.stack || e); }
+      check('empty-arg calls safe + release', !threw && fx2.activeCount === 0, threw);
+      fx2.dispose();
+
+      // all words valid (texture aspect sanity on active word map)
+      return out;
+    }
+
+    // --- Perf: update-only cost on a constantly refilled busy batch -------------
+    function perfBusy(frames = 300) {
+      reset();
+      const fx = state.fx;
+      const dt = 1 / 60;
+      let time = 0;
+      const drive = (i, timed) => {
+        // 4 hits / frame: 3 normal or heavy + 1 big/crit → saturates the 24 impact pool + 8 speedlines.
+        fx.hit({ x: 700 + ((i * 37) % 900), y: 64, z: 780 + ((i * 53) % 140), color: 0xffd24a });
+        fx.hit({ x: 760 + ((i * 41) % 800), y: 64, z: 800 + ((i * 31) % 120), color: 0xffb347 });
+        fx.hit({ x: 820 + ((i * 29) % 750), y: 64, z: 820 + ((i * 47) % 100), color: 0xff7a3a, heavy: true });
+        fx.hit({ x: 880 + ((i * 43) % 700), y: 72, z: 780 + ((i * 59) % 130), color: 0xffd24a, crit: i % 3 === 0, heavy: i % 5 === 0, big: i % 4 === 0 });
+        if (i % 60 === 0) fx.switchBurst({ x: 1100, z: 840, color: 0xffd24a });
+        if (i % 9 === 0) fx.kill({ x: 800 + ((i * 23) % 700), z: 800 + ((i * 17) % 120), color: 0xffd24a });
+        let a = 0;
+        if (timed) a = performance.now();
+        fx.update(dt, time);
+        if (timed) return performance.now() - a;
+        return 0;
+      };
+      // warm-up (fills pools, uploads textures, settles steady-state)
+      for (let w = 0; w < 40; w++) { time += dt; drive(w, false); }
+
+      let elapsed = 0, activeSum = 0, maxActive = 0, impSum = 0, spdSum = 0, wordSum = 0;
+      for (let i = 0; i < frames; i++) {
+        time += dt;
+        elapsed += drive(i, true);
+        const st = fx.stats();
+        activeSum += st.active; impSum += st.impacts; spdSum += st.speedlines; wordSum += st.words;
+        if (st.active > maxActive) maxActive = st.active;
+      }
+      const res = {
+        frames,
+        avgUpdateMs: +(elapsed / frames).toFixed(4),
+        totalMs: +elapsed.toFixed(2),
+        avgActive: +(activeSum / frames).toFixed(2),
+        maxActive,
+        avgImpacts: +(impSum / frames).toFixed(2),
+        avgSpeedlines: +(spdSum / frames).toFixed(2),
+        avgWords: +(wordSum / frames).toFixed(2),
+        endActive: fx.activeCount,
+      };
+      // cleanup window (no spawns)
+      for (let i = 0; i < 120; i++) { time += dt; fx.update(dt, time); }
+      res.endActiveAfterCleanup = fx.activeCount;
+      res.endChildren = fx.group.children.length;
+      render();
+      res.calls = renderer.info.render.calls;
+      return res;
+    }
+
+    window.ImpactPreview = {
+      ready: false,
+      THREE, scene, camera, renderer,
+      reset, advance, render, stats, setBright, warmAtlas,
+      shotHits, shotKills, shotSwitch, shotBright,
+      apiSelfTest, perfBusy,
+      get fx() { return state.fx; },
+    };
+
+    reset();
+    window.ImpactPreview.ready = true;
+  </script>
+</body>
+</html>

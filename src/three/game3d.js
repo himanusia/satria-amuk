@@ -15,6 +15,7 @@ import { Overlay3D } from './overlay3d.js';
 import { createPickup3D, createDestructible3D } from './props3d.js';
 import { createProjectile3D } from './projectiles3d.js';
 import { Markers3D } from './markers3d.js';
+import { ImpactFrames3D } from './impact_frames.js';
 
 const yawOf = (facing2d) => Math.PI / 2 - facing2d;
 const cnum = (c, fallback = 0xffffff) => {
@@ -77,6 +78,25 @@ export class Game3D extends Game {
     this.cam3 = { x: 1100, y: 560, z: 1500, lx: 1100, ly: 80, lz: 900 };
     this._dt3 = 0.016;
     this._perf = { calls: 0, tris: 0, fps: 0, frames: 0, t: 0 };
+    // quality / mobile adaptation
+    this.qualityMode = 'auto';
+    this.isMobileMode = false;
+    this._dprCap = 1.75;
+    this.shakeEnabled = true;
+    this._adaptiveScale = 1;
+    this._fpsFrames = 0; this._fpsTime = 0; this._fpsWarm = 3.0; this._fps = 60;
+    this.impact3 = null;
+  }
+
+  setQuality(quality = 'auto', mobile = false) {
+    this.qualityMode = quality;
+    this.isMobileMode = !!mobile || quality === 'low';
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (quality === 'low') this._dprCap = 1.0;
+    else if (quality === 'high') this._dprCap = coarse ? 1.4 : 1.75;
+    else this._dprCap = this.isMobileMode ? 1.25 : 1.75;
+    this._adaptiveScale = 1;
+    this.resize();
   }
 
   setInput(input) { this.input = input; }
@@ -88,12 +108,13 @@ export class Game3D extends Game {
     const h = c.clientHeight || window.innerHeight || 720;
     if (w < 2 || h < 2) return;
     this.W = w; this.H = h;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const base = Math.min(window.devicePixelRatio || 1, this._dprCap || 1.75);
+    this.dpr = Math.max(0.6, base * (this._adaptiveScale || 1));
     this.renderer3.setPixelRatio(this.dpr);
     this.renderer3.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if (this.overlay3) this.overlay3.resize(w, h, Math.min(window.devicePixelRatio || 1, 2));
+    if (this.overlay3) this.overlay3.resize(w, h, Math.max(1, Math.min(window.devicePixelRatio || 1, 2) * (this._adaptiveScale || 1)));
   }
 
   destroy() {
@@ -145,7 +166,8 @@ export class Game3D extends Game {
     try { if (this.ultFx3) this.ultFx3.dispose(); } catch (e) { /* ignore */ }
     try { if (this.particles3) this.particles3.dispose(); } catch (e) { /* ignore */ }
     try { if (this.markers3) this.markers3.dispose(); } catch (e) { /* ignore */ }
-    this.combatFx3 = null; this.ultFx3 = null; this.particles3 = null; this.markers3 = null;
+    try { if (this.impact3) this.impact3.dispose(); } catch (e) { /* ignore */ }
+    this.combatFx3 = null; this.ultFx3 = null; this.particles3 = null; this.markers3 = null; this.impact3 = null;
     if (this.overlay3) this.overlay3.clearAll();
   }
 
@@ -154,16 +176,31 @@ export class Game3D extends Game {
     this.world3.load(stageId);
     this.ensureHeroRigs();
     for (const id of Object.keys(this.heroRigs)) this.heroRigs[id].group.visible = false;
-    this.particles3 = new ParticleSystem3D(this.scene, { max: 1400 });
+    const particleMax = this.qualityMode === 'low' ? 620 : this.isMobileMode ? 860 : 1400;
+    this.particles3 = new ParticleSystem3D(this.scene, { max: particleMax });
     this.combatFx3 = new CombatFX3D(this.scene, this.particles3);
     this.ultFx3 = new UltimateFX3D(this.scene, this.particles3);
     try { this.markers3 = new Markers3D(this.scene); } catch (e) { console.warn('markers init', e); this.markers3 = null; }
+    try { this.impact3 = new ImpactFrames3D(this.scene); } catch (e) { console.warn('impact init', e); this.impact3 = null; }
     if (this.overlay3) this.overlay3.clearAll();
   }
 
   startStage(stageId, opts = {}) {
     this.prepareStage3D(stageId);
     super.startStage(stageId, opts);
+    // mobile / low quality horde cap (keeps 60fps on phones)
+    if (this.isMobileMode && this.stage && !this.stage.bossRush) {
+      const cap = this.qualityMode === 'low' ? 26 : 34;
+      this.stage.maxAlive = Math.min(this.stage.maxAlive, cap);
+      const maxInitial = cap + 2;
+      if (this.enemies.length > maxInitial) {
+        let removed = 0;
+        for (let i = maxInitial; i < this.enemies.length; i++) {
+          if (!this.enemies[i].isBoss) { this.enemies[i].dead = true; removed++; }
+        }
+        this.spawned = Math.max(0, this.spawned - removed);
+      }
+    }
     // snap 3D camera to the freshly spawned player
     this.snapCam3();
     if (this.world3 && this.world3.meta && this.world3.meta.update) this.world3.update(0, this.time);
@@ -243,7 +280,10 @@ export class Game3D extends Game {
   performSwitch(nextId, forced = false) {
     const prev = this.activeId;
     super.performSwitch(nextId, forced);
-    if (this.activeId !== prev) this.kickFov(4.6);
+    if (this.activeId !== prev) {
+      this.kickFov(4.6);
+      if (this.impact3) { try { this.impact3.switchBurst({ x: this.player.x, z: this.player.y, color: cnum(HEROES[nextId].glow, 0xffd24a) }); } catch (e) { /* ignore */ } }
+    }
   }
 
   spawnBoss(kind) {
@@ -302,12 +342,19 @@ export class Game3D extends Game {
       case 'zone':
         this.combatFx3.zone({ shape: fx.shape, x: fx.x, z: fx.y, r: fx.r, arc: fx.arc, len: fx.len, width: fx.width, angle: yawOf(fx.angle || 0), color: col, dur: fx.dur || 0.8 });
         break;
-      case 'slash':
+      case 'slash': {
+        const st = this.mapSlashStyle(fx.style);
         this.combatFx3.slash({
           x: fx.x, z: fx.y, y: 14, angle: yawOf(fx.angle || 0), arc: fx.arc, reach: fx.reach, color: col,
-          sweep: fx.sweep || 1, style: this.mapSlashStyle(fx.style), life: fx.life || 0.22,
+          sweep: fx.sweep || 1, style: st, life: fx.life || 0.22,
         });
+        if (st === 'heavy' && this.impact3) {
+          const hx = fx.x + Math.cos(fx.angle || 0) * Math.min(90, (fx.reach || 130) * 0.55);
+          const hz = fx.y + Math.sin(fx.angle || 0) * Math.min(90, (fx.reach || 130) * 0.55);
+          try { this.impact3.hit({ x: hx, y: 74, z: hz + 16, color: col, crit: false, heavy: true, big: true }); } catch (err) { /* ignore */ }
+        }
         break;
+      }
       case 'lineslash':
         this.combatFx3.lineslash({
           x: fx.x, z: fx.y, y: 14, angle: yawOf(fx.angle || 0), len: fx.len, width: fx.width, color: col,
@@ -381,6 +428,9 @@ export class Game3D extends Game {
     if (!this.particles3) return;
     this.particles3.burst(x, 62, y, { type: 'spark', count: crit ? count + 5 : count + 2, colors: [cnum(color, 0xffd24a), 0xffffff, cnum(color, 0xffd24a)], speed: crit ? 560 : 430, size: crit ? 5.6 : 4.4, life: 0.26, gravity: 540, up: 160, spread: 1 });
     if (this.combatFx3) this.combatFx3.flash({ x, y: crit ? 74 : 58, z: y + 18, r: crit ? 64 : 34, color: crit ? 0xffe27a : cnum(color, 0xffd24a), life: crit ? 0.16 : 0.09 });
+    if (this.impact3 && (crit || Math.random() < 0.42)) {
+      try { this.impact3.hit({ x, y: crit ? 82 : 66, z: y + 14, color: cnum(color, 0xffd24a), crit, heavy: false, big: crit }); } catch (err) { /* ignore */ }
+    }
   }
 
   spawnBurst(x, y, count, colors, opts = {}) {
@@ -428,6 +478,23 @@ export class Game3D extends Game {
   // ---------------- update ----------------
   update(rawDt) {
     this._dt3 = Math.min(0.05, Math.max(0.0001, rawDt || 0.016));
+    // adaptive resolution governor (auto / mobile): steps DPR down if FPS drops below 40
+    if (this._fpsWarm > 0) { this._fpsWarm -= this._dt3; }
+    else {
+      this._fpsFrames++; this._fpsTime += this._dt3;
+      if (this._fpsTime >= 2.4) {
+        const fps = this._fpsFrames / this._fpsTime;
+        this._fps = fps; this._perf.fps = Math.round(fps);
+        this._fpsFrames = 0; this._fpsTime = 0;
+        if (fps < 40 && this._adaptiveScale > 0.66) {
+          this._adaptiveScale = Math.max(0.66, this._adaptiveScale - 0.17);
+          this.resize();
+        } else if (fps > 57.5 && !this.isMobileMode && this.qualityMode !== 'low' && this._adaptiveScale < 1) {
+          this._adaptiveScale = Math.min(1, this._adaptiveScale + 0.17);
+          this.resize();
+        }
+      }
+    }
     super.update(rawDt);
     this.update3D(this._dt3);
   }
@@ -435,6 +502,7 @@ export class Game3D extends Game {
   killEnemy(e, meta) {
     super.killEnemy(e, meta);
     this.addShake(2.4);
+    if (this.impact3) { try { this.impact3.kill({ x: e.x, z: e.y, color: 0xffd24a }); } catch (err) { /* ignore */ } }
     if (this.combatFx3 && Math.random() < 0.45) this.combatFx3.flash({ x: e.x, y: 58, z: e.y + 16, r: 36, color: 0xffe27a, life: 0.1 });
     // multi-kill slow-mo (Basara-style "boncos" beat)
     const win = 0.44;
@@ -455,6 +523,7 @@ export class Game3D extends Game {
     try { if (this.particles3) this.particles3.update(fxDt, this.time); } catch (e) { if (!this._warnP) { this._warnP = true; console.warn('particles', e); } }
     try { if (this.combatFx3) this.combatFx3.update(fxDt, this.time); } catch (e) { if (!this._warnC) { this._warnC = true; console.warn('combatFx', e); } }
     try { if (this.ultFx3) this.ultFx3.update(fxDt, this.time); } catch (e) { if (!this._warnU) { this._warnU = true; console.warn('ultFx', e); } }
+    try { if (this.impact3) this.impact3.update(fxDt, this.time); } catch (e) { /* ignore */ }
     if (this.overlay3) this.overlay3.update(dt);
     if (this.world3) this.world3.update(dt, this.time);
 
@@ -487,6 +556,8 @@ export class Game3D extends Game {
   updateCam3(dt) {
     const p = this.player, c = this.cam3;
     const boss = this.boss && !this.boss.dead ? this.boss : null;
+    const narrow = this.W / Math.max(1, this.H) < 1.15;
+    const cb = narrow ? 1.28 : 1; // pull camera back on narrow / portrait viewports
     const lookAheadX = clamp(p.vx * 0.16, -45, 45), lookAheadZ = clamp(p.vy * 0.12, -34, 34);
     let lookX = p.x + lookAheadX, lookZ = p.y - 86 + lookAheadZ;
     if (boss) {
@@ -494,23 +565,23 @@ export class Game3D extends Game {
       lookX += (boss.x - p.x) * k;
       lookZ += (boss.y - p.y) * k - (boss.kind === 'raksasa' ? 28 : 0);
     }
-    let desX = p.x + lookAheadX * 0.45, desY = 486, desZ = p.y + 438;
+    let desX = p.x + lookAheadX * 0.45, desY = 486 * cb, desZ = p.y + 438 * cb;
     let lookY = 82 + (boss && boss.kind === 'raksasa' ? 42 : 0);
     let k1 = 1 - Math.exp(-dt * 4.6), k2 = 1 - Math.exp(-dt * 5.6);
     // cinematic adjustments: ultimate push-in, boss phase-2 reveal, victory/defeat framing
     if (p.ult) {
-      desY = 432; desZ = p.y + 376; lookZ -= 26; k1 = 1 - Math.exp(-dt * 7.5);
+      desY = 432 * cb; desZ = p.y + 376 * cb; lookZ -= 26; k1 = 1 - Math.exp(-dt * 7.5);
     } else if (this.state === 'finishing') {
-      desY = 398; desZ = p.y + 342; lookZ = p.y - 30; lookX = p.x; lookY = 92; k1 = 1 - Math.exp(-dt * 2.6); k2 = 1 - Math.exp(-dt * 3.2);
+      desY = 398 * cb; desZ = p.y + 342 * cb; lookZ = p.y - 30; lookX = p.x; lookY = 92; k1 = 1 - Math.exp(-dt * 2.6); k2 = 1 - Math.exp(-dt * 3.2);
     } else if (this.state === 'defeat') {
-      desY = 540; desZ = p.y + 520; lookY = 96; k1 = 1 - Math.exp(-dt * 1.8);
+      desY = 540 * cb; desZ = p.y + 520 * cb; lookY = 96; k1 = 1 - Math.exp(-dt * 1.8);
     } else if (boss && boss.state === 'phase') {
-      lookX = lerp(p.x, boss.x, 0.65); lookZ = lerp(p.y - 90, boss.y, 0.65); lookY = 150; desY = 540; desZ = p.y + 530; desX = lerp(p.x, boss.x, 0.35); k1 = 1 - Math.exp(-dt * 4.0); k2 = 1 - Math.exp(-dt * 4.6);
+      lookX = lerp(p.x, boss.x, 0.65); lookZ = lerp(p.y - 90, boss.y, 0.65); lookY = 150; desY = 540 * cb; desZ = p.y + 530 * cb; desX = lerp(p.x, boss.x, 0.35); k1 = 1 - Math.exp(-dt * 4.0); k2 = 1 - Math.exp(-dt * 4.6);
     }
     c.x = lerp(c.x, desX, k1); c.y = lerp(c.y, desY, k1); c.z = lerp(c.z, desZ, k1);
     c.lx = lerp(c.lx, lookX, k2); c.ly = lerp(c.ly, lookY, k1 * 0.85); c.lz = lerp(c.lz, lookZ, k2);
 
-    const sh = this.cam.shake || 0;
+    const sh = this.shakeEnabled === false ? 0 : (this.cam.shake || 0);
     const sx = sh ? (Math.sin(this.time * 97 + 1.3) * sh + Math.sin(this.time * 61) * sh * 0.4) * 2.0 : 0;
     const sy = sh ? (Math.cos(this.time * 83) * sh + Math.cos(this.time * 53 + 0.4) * sh * 0.4) * 1.6 : 0;
     const sz = sh ? Math.sin(this.time * 71 + 0.6) * sh * 1.3 : 0;
@@ -519,7 +590,7 @@ export class Game3D extends Game {
     if (sh > 0.1) this.camera.rotation.z += -sx * 0.0009;
     const zoom = 1 + (this.cam.punch || 0);
     c.kick = damp(c.kick || 0, 0, 7.5, dt);
-    const fov = 47 * zoom + (c.kick || 0);
+    const fov = 47 * zoom + (c.kick || 0) + (narrow ? 8 : 0);
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
 

@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "Satria Amuk: Operasi Gebrak Koruptor",
+  "short_name": "Satria Amuk",
+  "description": "Musou 3D superhero Indonesia: 3 satria vs horde Tikus Berdasi & Sang Koruptor.",
+  "lang": "id",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "landscape",
+  "background_color": "#120c0a",
+  "theme_color": "#120c0a",
+  "categories": ["games", "action"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "art/banner.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "Satria Amuk 3D — judul & trio satria" },
+    { "src": "art/cover.png", "sizes": "512x512", "type": "image/png", "form_factor": "narrow", "label": "Satria Amuk — sampul" }
+  ]
+}

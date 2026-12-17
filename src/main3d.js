@@ -1,6 +1,9 @@
 // SATRIA AMUK — app shell, menus, HUD & game loop.
 import { Game3D } from './three/game3d.js';
 import { Input } from './input.js';
+import { TouchControls, isTouchCapable } from './touch.js';
+import { SettingsPanel, loadSettings, saveSettings, effectiveQuality, touchEnabled, isMobileDevice } from './settings_panel.js';
+import { TOUCH_COPY } from './mobile_copy.js';
 import { audio } from './audio.js';
 import { HEROES, HERO_ORDER, STAGES, STAGE_W, STAGE_H, UPGRADE_IDS } from './data.js';
 import {
@@ -43,6 +46,15 @@ const app = {
   lastQuip: '',
   lastEndMode: 'campaign',
   lastEndResult: null,
+  settings: null,
+  isTouch: false,
+  touch: null,
+  settingsPanel: null,
+  rotateDismissed: false,
+  touchHintShown: false,
+  settingsFromPause: false,
+  settingsClosedAt: -9999,
+  _rotateShown: false,
 };
 
 let game = null;
@@ -63,8 +75,21 @@ const menu = { canvas: null, ctx: null, w: 1, h: 1, dpr: 1, notes: [], lastT: 0 
 // ============================== BOOT ==============================
 function boot() {
   menu.canvas = $('menu-canvas');
+  app.settings = loadSettings();
+  app.isTouch = touchEnabled(app.settings);
+  document.body.classList.toggle('touch-mode', app.isTouch);
+  const bootNote = document.querySelector('.boot-note'); if (bootNote && TOUCH_COPY.loading) bootNote.textContent = TOUCH_COPY.loading;
   resizeMenu();
-  window.addEventListener('resize', resizeMenu);
+  window.addEventListener('resize', () => {
+    resizeMenu();
+    updateRotateOverlay();
+    if (window.innerWidth > window.innerHeight * 1.02) app.rotateDismissed = false;
+  });
+  window.addEventListener('orientationchange', () => setTimeout(() => {
+    resizeMenu();
+    if (window.innerWidth > window.innerHeight * 1.02) app.rotateDismissed = false;
+    updateRotateOverlay();
+  }, 140));
 
   // generate hero art data urls
   for (const id of HERO_ORDER) {
@@ -83,6 +108,14 @@ function boot() {
   const loreBundle = { LORE, HERO_LORE, ENEMY_LORE, BOSS_LORE, CALLOUTS, RANKS, MOVE_CALLOUTS, UPGRADES, TIPS };
   game = new Game3D($('game-canvas'), loreBundle, hooks);
   game.setInput(input);
+  game.setQuality(effectiveQuality(app.settings), app.isTouch);
+  try { app.touch = new TouchControls({ input, container: $('touch-controls') }); } catch (e) { console.warn('touch init', e); app.touch = null; }
+  try {
+    const spRoot = $('settings-panel');
+    if (spRoot) app.settingsPanel = new SettingsPanel(spRoot, { audio, onClose: () => onSettingsClosed() });
+  } catch (e) { console.warn('settings init', e); app.settingsPanel = null; }
+  window.addEventListener('satria:settings', () => applySettings());
+  applySettings(true);
   initTitle3D();
 
   wireEvents();
@@ -90,6 +123,11 @@ function boot() {
   setScreen('title');
   safeAudio('playMusic', 'menu');
   updateMuteButtons();
+  // fade out boot splash once the 3D title has been created
+  requestAnimationFrame(() => {
+    const bs = $('boot-splash');
+    if (bs) { bs.classList.add('done'); setTimeout(() => { if (bs.parentNode) bs.parentNode.removeChild(bs); }, 750); }
+  });
 
   window.addEventListener('pointerdown', () => { ensureAudio(); }, { once: false, passive: true });
   window.addEventListener('keydown', () => { ensureAudio(); }, { passive: true });
@@ -98,11 +136,58 @@ function boot() {
   });
 
   // expose for debugging / automated tests
-  window.__satria = { app, get game() { return game; }, input, audio, hooks, get title3() { return title3; } };
+  window.__satria = { app, get game() { return game; }, input, audio, hooks, get title3() { return title3; }, get touch() { return app.touch; }, get settingsPanel() { return app.settingsPanel; } };
 
   requestAnimationFrame(frame);
 }
 
+
+// ============================== MOBILE / SETTINGS HELPERS ==============================
+function applySettings(silent = false) {
+  try { app.settings = loadSettings(); } catch (e) { /* ignore */ }
+  const s = app.settings || {};
+  app.isTouch = typeof touchEnabled === 'function' ? touchEnabled(s) : (isTouchCapable() && s.touch !== 'off');
+  document.body.classList.toggle('touch-mode', app.isTouch);
+  if (game && game.setQuality) game.setQuality(effectiveQuality(s), app.isTouch);
+  if (game) { game.shakeEnabled = s.shake !== false; if (s.shake === false) { try { game.cam.shake = 0; game.cam3.kick = 0; } catch (e) { /* ignore */ } } }
+  try { if (audio && audio.setMuted) audio.setMuted(!!s.muted); } catch (e) { /* ignore */ }
+  updateMuteButtons();
+  if (app.settingsPanel && app.settingsPanel.refresh) { try { app.settingsPanel.refresh(); } catch (e) { /* ignore */ } }
+  if (app.touch) { try { app.touch.setHaptics && app.touch.setHaptics(!!s.haptics); } catch (e) { /* ignore */ } }
+  if (!silent) updateRotateOverlay();
+}
+
+function openSettingsPanel(fromPause = false) {
+  if (!app.settingsPanel) return;
+  app.settingsFromPause = !!(fromPause && app.screen === 'game' && app.paused);
+  if (app.settingsFromPause) {
+    const pn = $('screen-pause'); if (pn) pn.classList.remove('active');
+    app.modal = null;
+  }
+  ensureAudio();
+  app.settingsPanel.open();
+}
+function onSettingsClosed() {
+  app.settingsClosedAt = performance.now();
+  const backToPause = app.settingsFromPause;
+  app.settingsFromPause = false;
+  applySettings();
+  if (backToPause && app.screen === 'game' && app.paused) openPauseModalOnly();
+  updateRotateOverlay();
+}
+
+function isPortraitBlocked() {
+  if (!app.isTouch || app.rotateDismissed) return false;
+  return window.innerHeight > window.innerWidth * 1.02;
+}
+function updateRotateOverlay() {
+  const el = $('rotate-overlay'); if (!el) return;
+  const show = app.screen === 'game' && !app.paused && app.modal !== 'pause' && isPortraitBlocked();
+  if (app._rotateShown === show) return;
+  app._rotateShown = show;
+  el.classList.toggle('show', show);
+  el.setAttribute('aria-hidden', show ? 'false' : 'true');
+}
 
 // ============================== SCREEN MANAGEMENT ==============================
 const MAIN_SCREENS = ['title', 'story', 'select', 'brief', 'upgrade', 'end'];
@@ -118,6 +203,8 @@ function setScreen(name) {
   }
   app.modal = null; app.howtoFromPause = false;
   const isGame = name === 'game';
+  // overflow:hidden containers can still be scrolled programmatically/by focus; reset so the game layer sits at y=0
+  $('app').scrollTop = 0;
   $('game-layer').classList.toggle('hidden', !isGame);
   $('hud').classList.toggle('hidden', !isGame);
   if (isGame) {
@@ -127,7 +214,10 @@ function setScreen(name) {
     input.setGameActive(false);
     $('hit-vignette').style.opacity = '0';
     $('lowhp-vignette').classList.remove('active');
+    if (app.touch) { try { app.touch.setEnabled(false); } catch (e) { /* ignore */ } }
+    app._touchOn = false;
   }
+  updateRotateOverlay();
 }
 
 function withFade(fn) {
@@ -529,6 +619,12 @@ function launchStage(stageId, opts = {}) {
   clearTimeout(timers.hint);
   $('control-hint').classList.remove('fade');
   timers.hint = setTimeout(() => $('control-hint').classList.add('fade'), 6500);
+  updateRotateOverlay();
+  if (app.isTouch && !app.touchHintShown) {
+    app.touchHintShown = true;
+    setTimeout(() => toast(TOUCH_COPY.firstHint || 'Joystick kiri buat jalan · tombol kanan buat gebrak!', 'gold'), 2400);
+    setTimeout(() => toast(TOUCH_COPY.hintHeavy || 'Tahan tombol GEBRAK buat kombo otomatis. BERAT nembus tameng.', 'gold'), 9000);
+  }
 }
 
 function hideModals() { closeModalSilent(); }
@@ -737,6 +833,18 @@ function buildTeamCards() {
     div.dataset.hero = id;
     div.style.setProperty('--hero-color', h.color);
     div.innerHTML = `<span class="tc-key">${i + 1}</span><img class="tc-portrait" src="${portraits[id] || ''}" alt="" draggable="false"><div class="tc-info"><b>${hl.name}</b><div class="tc-hp"><div class="tc-hp-fill" style="width:100%"></div></div></div><span class="tc-state">AKTIF</span>`;
+    div.setAttribute('role', 'button');
+    div.setAttribute('tabindex', '0');
+    div.setAttribute('aria-label', `Ganti ke ${hl.name}`);
+    const switchToThis = () => {
+      if (!input) return;
+      if (app.screen === 'game' && !app.paused && !app.modal) {
+        input.virtualPress('Digit' + (i + 1));
+        safeAudio('sfx', 'uiClick', { volume: 0.4 });
+      }
+    };
+    div.addEventListener('click', switchToThis);
+    div.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchToThis(); } });
     wrap.appendChild(div);
   });
 }
@@ -952,6 +1060,7 @@ function onDeploy() {
 function toggleMute() {
   ensureAudio();
   const m = audio.toggleMute();
+  try { saveSettings({ muted: !!m }); app.settings = loadSettings(); } catch (e) { /* ignore */ }
   updateMuteButtons();
   if (!m) safeAudio('sfx', 'uiClick');
 }
@@ -968,6 +1077,9 @@ function wireEvents() {
   click('btn-start', () => { safeAudio('sfx', 'confirm'); app.runMode = 'campaign'; app.runStarted = false; app.stage = 1; updateSelectForMode(); withFade(() => openStory()); });
   click('btn-bossrush', () => { safeAudio('sfx', 'confirm'); app.runMode = 'bossrush'; app.runStarted = false; updateSelectForMode(); withFade(() => { setScreen('select'); safeAudio('playMusic', 'menu'); }); });
   click('btn-howto', () => openModal('howto'));
+  click('btn-settings', () => openSettingsPanel(false));
+  click('btn-pause-settings', () => openSettingsPanel(true));
+  click('btn-rotate-dismiss', () => { app.rotateDismissed = true; updateRotateOverlay(); safeAudio('sfx', 'uiClick'); });
   click('btn-credits', () => openModal('credits'));
   click('btn-mute-title', () => toggleMute());
   click('btn-mute-hud', () => toggleMute());
@@ -1077,7 +1189,11 @@ function frame(now) {
 
   if (actions.mute) toggleMute();
   if (actions.pause) {
-    if (app.modal === 'pause') resumeGame();
+    const settingsOpen = !!(app.settingsPanel && app.settingsPanel.isOpen && app.settingsPanel.isOpen());
+    if (settingsOpen) { try { app.settingsPanel.close(); } catch (e) { /* ignore */ } }
+    else if (performance.now() - (app.settingsClosedAt || -9999) < 180) { /* Esc just closed settings; swallow */ }
+    else if (app._rotateShown) { app.rotateDismissed = true; updateRotateOverlay(); }
+    else if (app.modal === 'pause') resumeGame();
     else if (app.modal === 'howto' || app.modal === 'credits') closeModal(app.modal);
     else if (app.screen === 'game' && !app.paused) openPause();
     else if (app.screen === 'story') finishStory();
@@ -1085,7 +1201,18 @@ function frame(now) {
     else if (app.screen === 'brief' && !app.transitioning) { withFade(() => { updateSelectForMode(); setScreen('select'); }); }
   }
 
-  if (app.screen === 'game' && !app.paused) {
+  // portrait gameplay overlay on touch devices (blocks simulation while visible)
+  if (app.screen === 'game') updateRotateOverlay();
+  const rotateBlock = app.screen === 'game' && !app.paused && app._rotateShown;
+
+  // touch controls active only during unpaused gameplay without overlays
+  const touchOn = !!(app.isTouch && app.touch && app.screen === 'game' && !app.paused && !app.modal && !rotateBlock);
+  if (app.touch) {
+    if (app._touchOn !== touchOn) { app._touchOn = touchOn; try { app.touch.setEnabled(touchOn); } catch (e) { /* ignore */ } }
+    if (touchOn) { try { app.touch.update(game); } catch (e) { /* ignore */ } }
+  }
+
+  if (app.screen === 'game' && !app.paused && !rotateBlock) {
     try {
       game.update(dt);
       game.render();
@@ -1093,8 +1220,8 @@ function frame(now) {
     } catch (e) {
       if (!hud.overflowWarned) { hud.overflowWarned = true; console.error('game loop error', e); }
     }
-  } else if (app.screen === 'game' && app.paused) {
-    // keep the frozen frame rendered behind the modal; draw once on pause for safety
+  } else if (app.screen === 'game' && (app.paused || rotateBlock)) {
+    // keep the frozen frame rendered behind modals / rotate overlay
     try { game.render(); } catch (_) { /* ignore */ }
   } else {
     drawTitle3D(dt, t);

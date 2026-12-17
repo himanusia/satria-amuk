@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SATRIA AMUK — Settings Preview</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/settings.css">
+  <style>
+    /* Stand-in title-screen backdrop so screenshots show the overlay over game-like art. */
+    html, body { height: 100%; margin: 0; background: #0d0908; overflow: hidden; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      color: #f5ead8;
+      -webkit-font-smoothing: antialiased;
+    }
+    #preview-bg {
+      position: fixed; inset: 0; overflow: hidden;
+      background:
+        radial-gradient(ellipse 70% 90% at 74% 44%, rgba(246, 185, 59, .22) 0%, transparent 55%),
+        radial-gradient(ellipse 50% 60% at 86% 72%, rgba(226, 59, 46, .30) 0%, transparent 62%),
+        radial-gradient(ellipse 60% 70% at 18% 20%, rgba(23, 184, 176, .12) 0%, transparent 60%),
+        repeating-linear-gradient(-32deg, rgba(246, 185, 59, .04) 0 2px, transparent 2px 30px),
+        linear-gradient(160deg, #24130d 0%, #0e0807 58%, #1c0c09 100%);
+    }
+    #preview-bg::before {
+      content: '';
+      position: absolute; right: 6%; top: 50%; width: min(46vw, 560px); aspect-ratio: 1;
+      transform: translateY(-50%) rotate(-12deg);
+      background:
+        repeating-conic-gradient(from 0deg, rgba(246, 185, 59, .2) 0 8deg, transparent 8deg 20deg);
+      border-radius: 50%;
+      opacity: .55;
+    }
+    #preview-bg::after {
+      content: '';
+      position: absolute; inset: 0;
+      background:
+        linear-gradient(90deg, rgba(9, 6, 5, .95) 0%, rgba(9, 6, 5, .82) 30%, rgba(9, 6, 5, .18) 58%, transparent 74%),
+        radial-gradient(ellipse 85% 85% at 60% 50%, transparent 46%, rgba(7, 4, 3, .7) 100%);
+    }
+    .pv-copy {
+      position: absolute; left: clamp(20px, 5vw, 72px); top: 50%; transform: translateY(-50%);
+      z-index: 2; max-width: min(520px, calc(100vw - 36px));
+    }
+    .pv-kicker {
+      display: inline-block; padding: 5px 11px 4px; background: #e23b2e; color: #fff3cf;
+      font-family: 'Bebas Neue', sans-serif; letter-spacing: .2em; font-size: 1rem;
+      clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+    }
+    .pv-copy h1 {
+      margin: 12px 0 8px; font-family: 'Anton', sans-serif; font-weight: 400;
+      font-size: clamp(2.6rem, 7vw, 5.4rem); line-height: .9; letter-spacing: .01em;
+      background: linear-gradient(180deg, #fff3cf 0%, #ffcf5c 52%, #f6b93b 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(4px 4px 0 #7a1713) drop-shadow(7px 7px 0 rgba(4, 2, 2, .75));
+    }
+    .pv-copy p { margin: 14px 0 0; font-size: .95rem; color: rgba(245, 234, 216, .72); max-width: 34ch; line-height: 1.5; }
+    .pv-buttons { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+    .pv-btn {
+      font-family: 'Anton', sans-serif; font-size: 1rem; letter-spacing: .05em; text-transform: uppercase;
+      padding: 14px 26px; border: 2.5px solid #120c0a; color: #120c0a; cursor: pointer;
+      background: linear-gradient(180deg, #ffe08a, #f6b93b);
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+      filter: drop-shadow(4px 4px 0 rgba(7, 4, 3, .92));
+    }
+    .pv-btn--alt { background: linear-gradient(180deg, #f8efe0, #ecdcc0); }
+    .pv-figure {
+      position: absolute; right: 10%; bottom: 0; width: min(34vw, 380px); height: 72%;
+      z-index: 1; opacity: .9;
+      background:
+        radial-gradient(circle at 50% 26%, #f6b93b 0 16%, transparent 16.5%),
+        radial-gradient(ellipse 46% 40% at 50% 70%, #9c1f1a 0 60%, transparent 61%),
+        linear-gradient(200deg, transparent 42%, #120c0a 42%);
+      clip-path: polygon(50% 0, 94% 30%, 82% 100%, 18% 100%, 6% 30%);
+      filter: drop-shadow(10px 10px 0 rgba(0, 0, 0, .6));
+    }
+    @media (max-width: 700px) {
+      .pv-copy h1 { font-size: clamp(2.3rem, 12vw, 3.4rem); }
+      .pv-copy p { display: none; }
+      .pv-figure { right: 0; width: 50vw; opacity: .5; -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%); mask-image: linear-gradient(90deg, transparent, #000 40%); }
+    }
+    @media (max-height: 520px) {
+      .pv-copy h1 { font-size: 2.2rem; margin: 6px 0 4px; }
+      .pv-copy p { display: none; }
+      .pv-buttons { margin-top: 10px; }
+      .pv-btn { padding: 8px 16px; font-size: .85rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="preview-bg" aria-hidden="true"></div>
+  <div class="pv-figure" aria-hidden="true"></div>
+  <div class="pv-copy" aria-hidden="true">
+    <span class="pv-kicker">OPERASI GEBRAK KORUPTOR</span>
+    <h1>SATRIA AMUK</h1>
+    <p>Backdrop pratinjau agar panel pengaturan terlihat dalam konteks layar judul game.</p>
+    <div class="pv-buttons">
+      <button type="button" class="pv-btn" id="pv-open">Main</button>
+      <button type="button" class="pv-btn pv-btn--alt" id="pv-settings">Pengaturan</button>
+    </div>
+  </div>
+
+  <!-- Host element, same role as #settings-panel in the real game -->
+  <div id="settings-panel"></div>
+
+  <script type="module">
+    import * as mod from '/src/settings_panel.js';
+
+    const logs = { events: [], audio: [], onOpen: 0, onClose: 0, bgEsc: 0, bgKeys: [] };
+
+    const mockAudio = {
+      _muted: false,
+      isMuted() { return this._muted; },
+      setMuted(b) {
+        this._muted = !!b;
+        logs.audio.push({ fn: 'setMuted', value: !!b });
+        return this._muted;
+      },
+    };
+
+    const panel = new mod.SettingsPanel(document.getElementById('settings-panel'), {
+      audio: mockAudio,
+      onOpen: () => { logs.onOpen += 1; },
+      onClose: () => { logs.onClose += 1; },
+    });
+
+    window.addEventListener('satria:settings', (e) => {
+      logs.events.push(e.detail);
+    });
+
+    // Simulates the game's own key listeners: Escape handled by an open panel
+    // must not leak through to gameplay/pause handlers.
+    window.addEventListener('keydown', (e) => {
+      logs.bgKeys.push(e.key);
+      if (e.key === 'Escape') logs.bgEsc += 1;
+    });
+
+    document.getElementById('pv-open').addEventListener('click', () => {
+      logs.pvOpenClicked = (logs.pvOpenClicked || 0) + 1;
+    });
+    document.getElementById('pv-settings').addEventListener('click', () => {
+      panel.open();
+    });
+
+    function makePanel(opts = {}) {
+      const host = document.createElement('div');
+      host.id = opts.id || 'extra-panel-host';
+      document.body.appendChild(host);
+      return new mod.SettingsPanel(host, opts);
+    }
+
+    window.SP_TEST = {
+      mod,
+      DEFAULT_SETTINGS: mod.DEFAULT_SETTINGS,
+      SETTINGS_KEY: mod.SETTINGS_KEY,
+      loadSettings: mod.loadSettings,
+      saveSettings: mod.saveSettings,
+      resetSettings: mod.resetSettings,
+      isMobileDevice: mod.isMobileDevice,
+      effectiveQuality: mod.effectiveQuality,
+      touchEnabled: mod.touchEnabled,
+      SettingsPanel: mod.SettingsPanel,
+      panel,
+      mockAudio,
+      logs,
+      makePanel,
+    };
+  </script>
+</body>
+</html>
